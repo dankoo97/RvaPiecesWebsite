@@ -30,6 +30,26 @@
                 {% endif %}
             </h2>
         </div>
+        {% if request.user.is_staff or request.user.is_superuser %}
+            <div class="event-staff-toolbar">
+                {% if not event.is_published %}
+                    <form method="post">
+                        {% csrf_token %}
+                        <button type="submit" name="_publish" class="btn btn-sm btn-primary">
+                            {% bs_icon 'send-fill' %} <span>Publish</span>
+                        </button>
+                    </form>
+                {% endif %}
+                {% if editable_event %}
+                    <a href="{% url 'admin:events_event_change' editable_event.pk %}"
+                       class="btn btn-sm btn-outline-secondary">{% bs_icon 'pencil-fill' %} <span>Edit</span></a>
+                {% endif %}
+                {% if not event.is_published %}
+                    <a href="{% url 'admin:events_event_delete' event.pk %}"
+                       class="btn btn-sm btn-outline-danger">{% bs_icon 'trash-fill' %} <span>Delete</span></a>
+                {% endif %}
+            </div>
+        {% endif %}
         {% if event.image %}
             <div class="container-fluid col-md-5 float-md-end ps-3 pt-2">
                 <img src="{{ event.image.url }}"
@@ -62,7 +82,4 @@
         </div>
     </div>
     {% include "events/chessnut/chessnut-events.html" %}
-    {% if request.user.is_staff or request.user.is_superuser %}
-        {% include "events/admin-actions.html" %}
-    {% endif %}
 {% endblock content %}

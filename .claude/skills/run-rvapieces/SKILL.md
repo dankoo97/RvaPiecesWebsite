@@ -80,7 +80,7 @@ Set `DJANGO_SECRET_KEY` (and `DEBUG=1`), then `uv run python manage.py runserver
 DJANGO_SECRET_KEY=local-dev-only uv run python manage.py test
 ```
 
-Expected: `Ran 29 tests`, **4 errors** (`EventAdminTests` ×3, `EventTests.test_public_events_resolve`):
+Expected: `Ran 43 tests`, **2 errors** (`EventAdminTests.test_archive_as_admin`, `test_view_draft_as_admin`):
 `ValueError: LICHESS_API_TOKEN environment variable not set`. They pass only with a real token.
 Don't run the tests with `agent_settings`: its Chessnut replacements make 9 `MagicChessnutHandlerTests` fail.
 
@@ -93,8 +93,9 @@ Don't run the tests with `agent_settings`: its Chessnut replacements make 9 `Mag
 - **Git Bash rewrites leading-slash arguments.** `driver.py shot /` arrives as
   `C:/Program Files/Git/`. Pass paths without the leading slash (`events/schedule/`, `""` for
   home); the driver catches the rewritten form and says so.
-- **The event detail page needs Lichess.** Each render lists the club's studies through the Lichess
-  API. With no token it fails with `ValueError: LICHESS_API_TOKEN environment variable not set`,
+- **The event detail page needs Lichess when you're logged in as staff.** Staff renders list the
+  club's studies through the Lichess API for the "Link a Lichess study" form (visitors' renders don't).
+  With no token it fails with `ValueError: LICHESS_API_TOKEN environment variable not set`,
   and a fake token gets `HTTP 401: No such token`. `agent_stubs.py` is what makes it render locally.
 - **`.env` isn't loaded automatically.** Nothing calls dotenv, and the repo's `.env` only has
   `DJANGO_SECRET_KEY`. The developer's IntelliJ run configuration supplies the rest.
