@@ -363,3 +363,10 @@ $create-amber-text: #b45309; // darker amber, readable on white
     justify-content: center;
   }
 }
+
+// The Google and Apple logos touch the edges of their 16x16 viewBox, and Bootstrap
+// Icons clips the svg, so a half-pixel offset shaved off their bottom row
+.calendar-subscribe-option svg {
+  flex-shrink: 0;
+  overflow: visible;
+}
