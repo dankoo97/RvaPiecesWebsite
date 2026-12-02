@@ -13,6 +13,7 @@ from django.urls import reverse
 from .admin import EventAdmin
 from .chessnut import Chessnut
 from .models import Event, LichessStudy
+from .views import EventView
 
 
 test_events = {
@@ -623,3 +624,52 @@ class EventStaffToolbarTests(TestCase):
         self.assertContains(
             response, reverse("admin:events_event_delete", args=[self.draft.pk])
         )
+
+
+class ChessnutAccordionOpenTests(TestCase):
+    """Ongoing Chessnut events and the next upcoming one start open."""
+
+    today = datetime.date(2026, 12, 1)
+
+    def open_ids(self, *events):
+        view = EventView()
+        view.object = Event(chessnut_events={"events": list(events)})
+        return view.chessnut_event_ids_to_open(self.today)
+
+    @staticmethod
+    def chessnut_event(event_id, start, end=None):
+        return {"id": event_id, "start_date": start, "end_date": end}
+
+    def test_opens_every_ongoing_event_and_the_next_upcoming_one(self):
+        ids = self.open_ids(
+            self.chessnut_event(1, "2026-11-01", "2026-11-30"),  # finished
+            self.chessnut_event(2, "2026-11-28", "2026-12-05"),  # ongoing
+            self.chessnut_event(3, "2026-12-01"),  # one-day, today
+            self.chessnut_event(4, "2027-02-01"),  # later upcoming
+            self.chessnut_event(5, "2027-01-15", "2027-01-16"),  # next upcoming
+        )
+        self.assertEqual(sorted(ids), [2, 3, 5])
+
+    def test_next_upcoming_event_opens_however_far_away(self):
+        ids = self.open_ids(self.chessnut_event(1, "2027-06-01"))
+        self.assertEqual(ids, [1])
+
+    def test_upcoming_events_sharing_the_next_start_date_all_open(self):
+        ids = self.open_ids(
+            self.chessnut_event(1, "2026-12-10"),
+            self.chessnut_event(2, "2026-12-10"),
+            self.chessnut_event(3, "2026-12-17"),
+        )
+        self.assertEqual(sorted(ids), [1, 2])
+
+    def test_only_past_events_open_nothing(self):
+        ids = self.open_ids(self.chessnut_event(1, "2026-10-01", "2026-10-02"))
+        self.assertEqual(ids, [])
+
+    def test_events_with_unreadable_dates_are_skipped(self):
+        ids = self.open_ids(
+            {"id": 1, "start_date": None},
+            {"id": 2, "start_date": "not a date"},
+            self.chessnut_event(3, "2026-12-08"),
+        )
+        self.assertEqual(ids, [3])
