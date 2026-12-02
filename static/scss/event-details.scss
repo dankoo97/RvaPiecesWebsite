@@ -206,6 +206,68 @@ $club-purple-dark: #650065;
   }
 }
 
+// Quick create: an empty card in the same layout, in amber so a missing study stands
+// apart from the purple cards of existing ones
+$create-amber: #d97706;
+$create-amber-text: #b45309; // darker amber, readable on white
+
+.study-card-empty {
+  max-width: 36rem;
+  margin: 0;
+  background: #fffbeb;
+  border: 1px dashed rgba($create-amber, 0.55);
+  border-left: 4px solid $create-amber;
+
+  &:hover {
+    border-color: $create-amber;
+    border-left-color: $create-amber;
+    box-shadow: 0 0.25rem 0.75rem rgba($create-amber, 0.15);
+  }
+
+  .study-card-icon {
+    color: $create-amber-text;
+    background: rgba($create-amber, 0.15);
+  }
+
+  .study-card-name {
+    color: $create-amber-text;
+  }
+
+  .study-card-meta {
+    display: block;
+    white-space: normal;
+  }
+}
+
+// Bootstrap's own .btn state rules read these variables, so set them rather than
+// fighting its :disabled rule on specificity
+.study-card-create {
+  --bs-btn-color: #{$create-amber-text};
+  --bs-btn-bg: #fff;
+  --bs-btn-border-color: #{$create-amber-text};
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: #{$create-amber-text};
+  --bs-btn-hover-border-color: #{$create-amber-text};
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: #{$create-amber-text};
+  --bs-btn-active-border-color: #{$create-amber-text};
+  --bs-btn-disabled-color: #fff;
+  --bs-btn-disabled-bg: #{$create-amber-text};
+  --bs-btn-disabled-border-color: #{$create-amber-text};
+  --bs-btn-disabled-opacity: 0.8;
+
+  color: var(--bs-btn-color);
+  background-color: var(--bs-btn-bg);
+  border: 1px solid var(--bs-btn-border-color);
+
+  &:hover,
+  &:focus-visible {
+    color: var(--bs-btn-hover-color);
+    background-color: var(--bs-btn-hover-bg);
+    border-color: var(--bs-btn-hover-border-color);
+  }
+}
+
 // Phones: stack the submit button under the study name, full width
 @media (max-width: 480px) {
   .study-card {

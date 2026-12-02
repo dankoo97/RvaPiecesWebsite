@@ -47,9 +47,15 @@
             {% endfor %}
         </ul>
     {% elif request.user.is_superuser %}
+        <h6 class="chessnut-study-label">Lichess Studies</h6>
         {# The server links an existing Lichess study with this name, or creates one #}
-        <form method="post" action="{{ event.get_absolute_url }}">
+        <form method="post"
+              action="{{ event.get_absolute_url }}"
+              class="study-card study-card-empty"
+              onsubmit="quickCreateStudySubmitting(this)">
             {% csrf_token %}
+            {# _study is a hidden input, not the button's name, so it's still sent once the button is disabled #}
+            <input type="hidden" name="_study" value="quick create">
             <input type="hidden"
                    name="name"
                    value="{{ chessnut_event.name|truncatechars:100 }}">
@@ -60,11 +66,15 @@
             <input type="hidden"
                    name="chessnut_event_id"
                    value="{{ chessnut_event.id }}">
-            <button type="submit"
-                    name="_study"
-                    value="quick create"
-                    class="btn btn-primary mt-3 p-2">
-                {% bs_icon 'patch-plus-fill' %} <span>Quick Create Lichess Study</span>
+            <span class="study-card-link">
+                <span class="study-card-icon">{% bs_icon 'journal-plus' size='1.25em' %}</span>
+                <span class="study-card-text">
+                    <span class="study-card-name">No study yet</span>
+                    <span class="study-card-meta">Creates “{{ chessnut_event.name|truncatechars:100 }}” on Lichess, or links a study with that name</span>
+                </span>
+            </span>
+            <button type="submit" class="btn study-card-submit study-card-create">
+                {% bs_icon 'magic' %} <span>Quick create</span>
             </button>
         </form>
     {% endif %}

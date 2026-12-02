@@ -26,10 +26,6 @@ from helpers.external_writes import ExternalWritesDisabled
 
 logger = logging.getLogger(__name__)
 
-# Chessnut event accordions open automatically while the event is running
-# and for this many days before it starts.
-CHESSNUT_AUTO_OPEN_DAYS = 7
-
 
 # Create your views here.
 class ListEventsView(generic.ListView):
@@ -153,8 +149,13 @@ class EventView(generic.DetailView):
         return context
 
     def chessnut_event_ids_to_open(self, today):
-        """IDs of Chessnut events that are running now or start within CHESSNUT_AUTO_OPEN_DAYS."""
+        """IDs of the Chessnut events whose accordions start open.
+
+        Every event running today opens, plus the next upcoming one (all of them if
+        several share that next start date).
+        """
         open_ids = []
+        upcoming = []  # (start_date, id)
         for chessnut_event in self.object.chessnut_events.get("events", []):
             start_date = chessnut_event.get("start_date")
             # One-day Chessnut events can have "end_date": null
@@ -164,9 +165,16 @@ class EventView(generic.DetailView):
                 end_date = datetime.date.fromisoformat(str(end_date)[:10])
             except (TypeError, ValueError):
                 continue
-            opens_on = start_date - datetime.timedelta(days=CHESSNUT_AUTO_OPEN_DAYS)
-            if opens_on <= today <= end_date:
+            if start_date <= today <= end_date:
                 open_ids.append(chessnut_event.get("id"))
+            elif start_date > today:
+                upcoming.append((start_date, chessnut_event.get("id")))
+
+        if upcoming:
+            next_start = min(start for start, _ in upcoming)
+            open_ids += [
+                event_id for start, event_id in upcoming if start == next_start
+            ]
         return open_ids
 
     def get_queryset(self):

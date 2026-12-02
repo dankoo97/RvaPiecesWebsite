@@ -19,8 +19,7 @@
                 </button>
             </h2>
             <div id="chessnut-accordion-collapse-{{ chessnut_event.id }}"
-                 class="accordion-collapse collapse{% if chessnut_event.id in open_chessnut_event_ids %} show{% endif %}"
-                 data-bs-parent="#chessnut-accordion">
+                 class="accordion-collapse collapse{% if chessnut_event.id in open_chessnut_event_ids %} show{% endif %}">
                 <div class="accordion-body">{% include "events/chessnut/chessnut-event-details.html" %}</div>
             </div>
         </div>
@@ -37,8 +36,7 @@
                         aria-controls="chessnut-accordion-collapse-lichess-study">Link a Lichess study</button>
             </h2>
             <div id="chessnut-accordion-collapse-lichess-study"
-                 class="accordion-collapse collapse{% if lichess_form.errors %} show{% endif %}"
-                 data-bs-parent="#chessnut-accordion">
+                 class="accordion-collapse collapse{% if lichess_form.errors %} show{% endif %}">
                 <div class="accordion-body">
                     <p class="text-muted small mb-3">Pick an existing study from the list, or type a new name to create it on Lichess.</p>
                     {% crispy lichess_form %}
@@ -57,8 +55,7 @@
                         aria-controls="chessnut-accordion-collapse-add-item-2">Create Magic Chessnut Handler</button>
             </h2>
             <div id="chessnut-accordion-collapse-add-item-2"
-                 class="accordion-collapse collapse"
-                 data-bs-parent="#chessnut-accordion">
+                 class="accordion-collapse collapse">
                 <div class="accordion-body">
                     <div class="form-check mb-3">
                         <input id="magic-handler-enabled"
@@ -122,14 +119,21 @@
                         aria-controls="chessnut-accordion-collapse-add-item">Add chessnut event</button>
             </h2>
             <div id="chessnut-accordion-collapse-add-item"
-                 class="accordion-collapse collapse"
-                 data-bs-parent="#chessnut-accordion">
+                 class="accordion-collapse collapse">
                 <div class="accordion-body">{% crispy chessnut_form %}</div>
             </div>
         </div>
     {% endif %}
 </div>
 {% if request.user.is_superuser %}
+    <script type="application/javascript">
+        // Quick create waits on Lichess: show progress and block a second click
+        function quickCreateStudySubmitting(form) {
+            const button = form.querySelector("button[type=submit]");
+            button.disabled = true;
+            button.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> <span>Creating…</span>';
+        }
+    </script>
     <div class="chessnut-actions">
         <button id="submit-chessnut-updates"
                 class="btn btn-primary shadow-sm"
