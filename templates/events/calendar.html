@@ -14,7 +14,7 @@
     {% for week in month %}
         <div class="row d-flex flex-nowrap text-center g-0">
             {% for day in week %}
-                {% include "events/calendar_day.html" with schedule=event_instances|get_val:day %}
+                {% include "events/calendar_day.html" with schedule=event_instances|get_val:day closed_for=closed_days|get_val:day %}
             {% endfor %}
         </div>
     {% endfor %}

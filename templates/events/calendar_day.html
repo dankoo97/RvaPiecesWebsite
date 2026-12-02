@@ -4,6 +4,18 @@
     <span class="text-start calendar-day-number">
         {% if day.month == datetime.month %}{{ day | date:"j" }}{% endif %}
     </span>
+    {% if closed_for and day.month == datetime.month %}
+        <figure class="figure align-center calendar-day-closed"
+                title="No meetings on {{ closed_for.name }}">
+            {% if closed_for.icon %}
+                <span class="calendar-day-closed-icon"
+                      role="img"
+                      aria-label="{{ closed_for.name }}">{{ closed_for.icon }}</span>
+            {% endif %}
+            <span class="figure-caption text-center d-block"><b>{{ closed_for.name }}</b></span>
+            <span class="figure-caption text-center d-none d-md-block fst-italic">No meetings</span>
+        </figure>
+    {% endif %}
     {% for event_instance in schedule %}
         {% if day.month == datetime.month %}
             <figure class="figure align-center">
