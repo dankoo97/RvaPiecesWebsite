@@ -11,6 +11,10 @@ def _christmas(year):
     return datetime.date(year, 12, 25)
 
 
+def _new_years_eve(year):
+    return datetime.date(year, 12, 31)
+
+
 def _thanksgiving(year):
     """Fourth Thursday of November."""
     november_first = datetime.date(year, 11, 1)
@@ -24,6 +28,7 @@ CLOSED_HOLIDAYS = {
     "Thanksgiving": _thanksgiving,
     "Christmas Eve": _christmas_eve,
     "Christmas": _christmas,
+    "New Year's Eve": _new_years_eve,
 }
 
 # Shown on the schedule in place of an event icon
@@ -31,6 +36,7 @@ HOLIDAY_ICONS = {
     "Thanksgiving": "🦃",
     "Christmas Eve": "🎁",
     "Christmas": "🎄",
+    "New Year's Eve": "🥂",
 }
 
 
