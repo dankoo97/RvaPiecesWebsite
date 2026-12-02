@@ -16,7 +16,9 @@ class LichessStudyForm(forms.ModelForm):
     chessnut_event_id = forms.ChoiceField(
         label="Chessnut Event",
         choices=(),
-        required=False,
+        # The event page lists studies under their Chessnut event, so one without
+        # a Chessnut event would never be shown
+        required=True,
         widget=forms.Select(attrs={"class": "form-select"}),
     )
 

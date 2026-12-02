@@ -25,6 +25,27 @@
             </div>
         </div>
     {% endfor %}
+    {# Studies are listed under their Chessnut event, so linking one needs a Chessnut event #}
+    {% if lichess_form and event.is_published and event.chessnut_events.events %}
+        <div class="accordion-item add-chessnut-event" id="link-lichess-study">
+            <h2 class="accordion-header">
+                <button class="accordion-button{% if not lichess_form.errors %} collapsed{% endif %}"
+                        type="button"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#chessnut-accordion-collapse-lichess-study"
+                        aria-expanded="{% if lichess_form.errors %}true{% else %}false{% endif %}"
+                        aria-controls="chessnut-accordion-collapse-lichess-study">Link a Lichess study</button>
+            </h2>
+            <div id="chessnut-accordion-collapse-lichess-study"
+                 class="accordion-collapse collapse{% if lichess_form.errors %} show{% endif %}"
+                 data-bs-parent="#chessnut-accordion">
+                <div class="accordion-body">
+                    <p class="text-muted small mb-3">Pick an existing study from the list, or type a new name to create it on Lichess.</p>
+                    {% crispy lichess_form %}
+                </div>
+            </div>
+        </div>
+    {% endif %}
     {% if request.user.is_superuser %}
         <div class="accordion-item">
             <h2 class="accordion-header">

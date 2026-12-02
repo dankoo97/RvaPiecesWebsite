@@ -111,10 +111,20 @@ class EventView(generic.DetailView):
     def get_context_data(self, **kwargs):
         context = {
             "event": self.object,
-            "lichess_form": LichessStudyForm(self.object),
             "chessnut_form": ChessnutForm,
             **kwargs,
         }
+        user = self.request.user
+        if user.is_staff or user.is_superuser:
+            # Only staff see the study form, and building it lists studies from Lichess
+            if "lichess_form" not in context:
+                context["lichess_form"] = LichessStudyForm(self.object)
+            # Admin edits go through the draft; a published event's draft points at it
+            context["editable_event"] = (
+                self.object
+                if not self.object.is_published
+                else Event.objects.filter(published_version=self.object).first()
+            )
         if self.object.calendar:
             # Recalculate the calendar
             self.object.calendar.save()
