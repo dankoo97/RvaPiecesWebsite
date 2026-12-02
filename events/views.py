@@ -20,6 +20,7 @@ from django.views.decorators.cache import cache_control
 from django.views.generic.detail import SingleObjectMixin
 
 from events.chessnut import Chessnut
+from events.holidays import closed_holiday
 from events.forms import LichessStudyForm, LichessStudyGameSubmissionForm, ChessnutForm
 from events.models import Event, Announcement, LichessStudy
 from helpers.external_writes import ExternalWritesDisabled
@@ -352,6 +353,9 @@ def schedule(request):
                 else:
                     instance = timezone.localtime(instance, current_tz)
 
+                if closed_holiday(instance.date()):
+                    continue
+
                 event_instances[instance.date()].append(
                     {
                         "event": event,
@@ -359,8 +363,15 @@ def schedule(request):
                     }
                 )
 
+    closed_days = {}
+    for offset in range(-7, 77):
+        day = month_start.date() + datetime.timedelta(days=offset)
+        if holiday := closed_holiday(day):
+            closed_days[day] = holiday
+
     context = {
         "event_instances": event_instances,
+        "closed_days": closed_days,
         "events": events,
         "curr_day": curr_datetime.date(),
         "curr_month": {

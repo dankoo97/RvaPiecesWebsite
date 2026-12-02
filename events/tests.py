@@ -673,3 +673,65 @@ class ChessnutAccordionOpenTests(TestCase):
             self.chessnut_event(3, "2026-12-08"),
         )
         self.assertEqual(ids, [3])
+
+
+class HolidayClosureTests(TestCase):
+    def setUp(self):
+        # The schedule page is cached; don't get another test's copy
+        cache.clear()
+
+    def test_closed_holidays(self):
+        from .holidays import closed_holiday
+
+        self.assertEqual(closed_holiday(datetime.date(2026, 11, 26)), "Thanksgiving")
+        self.assertEqual(closed_holiday(datetime.date(2027, 11, 25)), "Thanksgiving")
+        self.assertEqual(closed_holiday(datetime.date(2030, 11, 28)), "Thanksgiving")
+        self.assertEqual(closed_holiday(datetime.date(2026, 12, 25)), "Christmas")
+        # Other holidays are fair game
+        self.assertIsNone(closed_holiday(datetime.date(2026, 11, 19)))
+        self.assertIsNone(closed_holiday(datetime.date(2026, 12, 24)))
+        self.assertIsNone(closed_holiday(datetime.date(2026, 12, 31)))
+        self.assertIsNone(closed_holiday(datetime.date(2026, 7, 4)))
+
+    def test_schedule_skips_closed_holidays(self):
+        from recurring.models import CalendarEntry
+
+        calendar_entry = CalendarEntry(name="Daily")
+        calendar_entry.from_dict(
+            {
+                "events": [
+                    {
+                        "start_time": "2026-11-01T23:00:00+00:00",
+                        "end_time": "2026-11-02T01:00:00+00:00",
+                        "is_full_day": False,
+                        "recurrence_rule": {"frequency": "DAILY", "interval": 1},
+                    }
+                ]
+            }
+        )
+        Event.objects.create(
+            name="Daily Chess",
+            slug="daily-chess",
+            is_published=True,
+            calendar=calendar_entry,
+        )
+
+        now = datetime.datetime(2026, 11, 20, 12, tzinfo=datetime.timezone.utc)
+        with patch("events.views.timezone.now", return_value=now):
+            response = self.client.get(reverse("schedule"))
+
+        instances = response.context["event_instances"]
+        self.assertIn(datetime.date(2026, 11, 25), instances)
+        self.assertNotIn(datetime.date(2026, 11, 26), instances)
+        self.assertIn(datetime.date(2026, 11, 27), instances)
+        self.assertIn(datetime.date(2026, 12, 24), instances)
+        self.assertNotIn(datetime.date(2026, 12, 25), instances)
+        self.assertEqual(
+            response.context["closed_days"],
+            {
+                datetime.date(2026, 11, 26): "Thanksgiving",
+                datetime.date(2026, 12, 25): "Christmas",
+            },
+        )
+        self.assertContains(response, "No meetings: Thanksgiving")
+        self.assertContains(response, "No meetings: Christmas")
