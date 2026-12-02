@@ -21,6 +21,12 @@ CLOSED_HOLIDAYS = {
     "Christmas": _christmas,
 }
 
+# Shown on the schedule in place of an event icon
+HOLIDAY_ICONS = {
+    "Thanksgiving": "🦃",
+    "Christmas": "🎄",
+}
+
 
 def closed_holiday(date):
     """Return the name of the holiday the club is closed for on `date`, or None."""

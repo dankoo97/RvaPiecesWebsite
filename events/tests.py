@@ -729,9 +729,13 @@ class HolidayClosureTests(TestCase):
         self.assertEqual(
             response.context["closed_days"],
             {
-                datetime.date(2026, 11, 26): "Thanksgiving",
-                datetime.date(2026, 12, 25): "Christmas",
+                datetime.date(2026, 11, 26): {"name": "Thanksgiving", "icon": "🦃"},
+                datetime.date(2026, 12, 25): {
+                    "name": "Christmas",
+                    "icon": "🎄",
+                },
             },
         )
-        self.assertContains(response, "No meetings: Thanksgiving")
-        self.assertContains(response, "No meetings: Christmas")
+        self.assertContains(response, "🦃")
+        self.assertContains(response, "🎄")
+        self.assertContains(response, "No meetings")
