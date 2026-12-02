@@ -689,7 +689,8 @@ class HolidayClosureTests(TestCase):
         self.assertEqual(closed_holiday(datetime.date(2026, 12, 25)), "Christmas")
         # Other holidays are fair game
         self.assertIsNone(closed_holiday(datetime.date(2026, 11, 19)))
-        self.assertIsNone(closed_holiday(datetime.date(2026, 12, 24)))
+        self.assertEqual(closed_holiday(datetime.date(2026, 12, 24)), "Christmas Eve")
+        self.assertIsNone(closed_holiday(datetime.date(2026, 12, 23)))
         self.assertIsNone(closed_holiday(datetime.date(2026, 12, 31)))
         self.assertIsNone(closed_holiday(datetime.date(2026, 7, 4)))
 
@@ -724,12 +725,17 @@ class HolidayClosureTests(TestCase):
         self.assertIn(datetime.date(2026, 11, 25), instances)
         self.assertNotIn(datetime.date(2026, 11, 26), instances)
         self.assertIn(datetime.date(2026, 11, 27), instances)
-        self.assertIn(datetime.date(2026, 12, 24), instances)
+        self.assertIn(datetime.date(2026, 12, 23), instances)
+        self.assertNotIn(datetime.date(2026, 12, 24), instances)
         self.assertNotIn(datetime.date(2026, 12, 25), instances)
         self.assertEqual(
             response.context["closed_days"],
             {
                 datetime.date(2026, 11, 26): {"name": "Thanksgiving", "icon": "🦃"},
+                datetime.date(2026, 12, 24): {
+                    "name": "Christmas Eve",
+                    "icon": "🎁",
+                },
                 datetime.date(2026, 12, 25): {
                     "name": "Christmas",
                     "icon": "🎄",

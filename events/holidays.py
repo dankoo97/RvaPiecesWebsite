@@ -3,6 +3,10 @@
 import datetime
 
 
+def _christmas_eve(year):
+    return datetime.date(year, 12, 24)
+
+
 def _christmas(year):
     return datetime.date(year, 12, 25)
 
@@ -18,12 +22,14 @@ def _thanksgiving(year):
 
 CLOSED_HOLIDAYS = {
     "Thanksgiving": _thanksgiving,
+    "Christmas Eve": _christmas_eve,
     "Christmas": _christmas,
 }
 
 # Shown on the schedule in place of an event icon
 HOLIDAY_ICONS = {
     "Thanksgiving": "🦃",
+    "Christmas Eve": "🎁",
     "Christmas": "🎄",
 }
 
