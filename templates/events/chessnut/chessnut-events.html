@@ -130,6 +130,14 @@
     {% endif %}
 </div>
 {% if request.user.is_superuser %}
+    <script type="application/javascript">
+        // Quick create waits on Lichess: show progress and block a second click
+        function quickCreateStudySubmitting(form) {
+            const button = form.querySelector("button[type=submit]");
+            button.disabled = true;
+            button.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> <span>Creating…</span>';
+        }
+    </script>
     <div class="chessnut-actions">
         <button id="submit-chessnut-updates"
                 class="btn btn-primary shadow-sm"
