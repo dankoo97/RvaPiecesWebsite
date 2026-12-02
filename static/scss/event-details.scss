@@ -206,6 +206,49 @@ $club-purple-dark: #650065;
   }
 }
 
+// Quick create: an empty card in the same layout, dashed until the study exists
+.study-card-empty {
+  max-width: 36rem;
+  margin: 0;
+  background: #fff;
+  border: 1px dashed rgba($club-purple, 0.45);
+  border-left: 4px solid rgba($club-purple, 0.45);
+
+  &:hover {
+    border-color: rgba($club-purple, 0.7);
+    border-left-color: $club-purple;
+  }
+
+  .study-card-name {
+    color: #6c757d;
+  }
+
+  .study-card-meta {
+    display: block;
+    white-space: normal;
+  }
+}
+
+.study-card-create {
+  color: $club-purple;
+  background-color: #fff;
+  border: 1px solid $club-purple;
+
+  &:hover,
+  &:focus-visible {
+    color: #fff;
+    background-color: $club-purple;
+    border-color: $club-purple;
+  }
+
+  &:disabled {
+    color: #fff;
+    background-color: $club-purple;
+    border-color: $club-purple;
+    opacity: 0.75;
+  }
+}
+
 // Phones: stack the submit button under the study name, full width
 @media (max-width: 480px) {
   .study-card {
