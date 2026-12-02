@@ -20,6 +20,7 @@ from django.views.decorators.cache import cache_control
 from django.views.generic.detail import SingleObjectMixin
 
 from events.chessnut import Chessnut
+from events.calendar_feed import build_calendar
 from events.holidays import HOLIDAY_ICONS, closed_holiday
 from events.forms import LichessStudyForm, LichessStudyGameSubmissionForm, ChessnutForm
 from events.models import Event, Announcement, LichessStudy
@@ -325,6 +326,20 @@ class ChessnutAPI(generic.View):
         return HttpResponse(status=400)
 
 
+@cache_control(max_age=60 * 60)
+def calendar_feed(request):
+    """The schedule as an .ics file that calendar apps can subscribe to."""
+    response = HttpResponse(
+        build_calendar(
+            Event.objects.public().select_related("calendar"),
+            request.build_absolute_uri,
+        ),
+        content_type="text/calendar; charset=utf-8",
+    )
+    response["Content-Disposition"] = 'inline; filename="rvapieces.ics"'
+    return response
+
+
 @cache_control(max_age=60 * 60 * 24)
 def schedule(request):
     current_tz = timezone.get_current_timezone()
@@ -369,7 +384,14 @@ def schedule(request):
         if holiday := closed_holiday(day):
             closed_days[day] = {"name": holiday, "icon": HOLIDAY_ICONS.get(holiday)}
 
+    feed_url = request.build_absolute_uri(reverse("calendar_feed"))
+    webcal_url = "webcal://" + feed_url.split("://", 1)[1]
+
     context = {
+        "calendar_feed_url": feed_url,
+        "calendar_webcal_url": webcal_url,
+        "google_calendar_url": "https://calendar.google.com/calendar/r?cid="
+        + quote(webcal_url, safe=""),
         "event_instances": event_instances,
         "closed_days": closed_days,
         "events": events,
