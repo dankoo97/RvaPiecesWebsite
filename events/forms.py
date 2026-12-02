@@ -3,6 +3,7 @@ import datetime
 from crispy_forms.bootstrap import FormActions, Modal, StrictButton
 from django import forms
 from django.templatetags.static import static
+from django.utils.html import format_html
 
 from events.chessnut import Chessnut
 from events.models import LichessStudy
@@ -32,14 +33,15 @@ class LichessStudyForm(forms.ModelForm):
 
         self.fields["study_id"].required = False
 
-        self.lichess_studies = LichessStudy.get_all_lichess_studies()
+        # A list, not the API's generator, so clean() can search it after rendering
+        self.lichess_studies = list(LichessStudy.get_all_lichess_studies())
 
         study_datalist_id = "study-name-datalist"
         options_html = "".join(
-            [
-                f'<option value="{study["name"]}" data-study_id="{study["id"]}">'
-                for study in self.lichess_studies
-            ]
+            format_html(
+                '<option value="{}" data-study_id="{}">', study["name"], study["id"]
+            )
+            for study in self.lichess_studies
         )
         options_js = f"""
             const datalist = document.getElementById("{study_datalist_id}");
@@ -81,6 +83,17 @@ class LichessStudyForm(forms.ModelForm):
         )
 
         self.helper.add_input(Submit("_study", "Add Study"))
+
+    def clean(self):
+        cleaned_data = super().clean()
+        name = cleaned_data.get("name")
+        if name and not cleaned_data.get("study_id"):
+            # Link an existing Lichess study with this name instead of creating a duplicate
+            for study in self.lichess_studies:
+                if study.get("name") == name:
+                    cleaned_data["study_id"] = study["id"]
+                    break
+        return cleaned_data
 
     class Meta:
         model = LichessStudy

@@ -478,3 +478,54 @@ class LichessStudyQuickCreateTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "no token")
         self.assertFalse(LichessStudy.objects.exists())
+
+    def test_name_matching_existing_lichess_study_links_it(self, studies):
+        studies.return_value = [{"id": "old999", "name": "November Open"}]
+        with patch.object(LichessStudy, "create_lichess_study") as create:
+            response = self.post_study(name="November Open", study_id="")
+        self.assertRedirects(response, self.event.get_absolute_url())
+        create.assert_not_called()
+        self.assertTrue(self.event.lichess_studies.filter(study_id="old999").exists())
+
+    def test_chessnut_quick_create_button_submits_the_study_form(self, _studies):
+        import re
+
+        from django.template.loader import render_to_string
+        from django.test import RequestFactory
+
+        chessnut_event = {
+            "id": 42,
+            "name": "Thursday Rapid",
+            "slug": "thursday-rapid",
+            "start_date": "2026-11-20",
+            "end_date": "2026-11-20",
+            "sections": [{"id": 7, "name": "Open"}],
+        }
+        self.event.chessnut_events = {"events": [chessnut_event]}
+        self.event.save()
+
+        request = RequestFactory().get(self.event.get_absolute_url())
+        request.user = User.objects.create_superuser("admin", password="pw")
+        html = render_to_string(
+            "events/chessnut/chessnut-event-details.html",
+            {"event": self.event, "chessnut_event": chessnut_event},
+            request=request,
+        )
+        fields = dict(
+            re.findall(r'<input type="hidden"\s+name="(\w+)"\s+value="([^"]*)">', html)
+        )
+        fields.pop("csrfmiddlewaretoken", None)
+        self.assertIn('name="_study"', html)
+
+        with patch.object(
+            LichessStudy, "create_lichess_study", return_value="quick1"
+        ) as create:
+            response = self.client.post(
+                self.event.get_absolute_url(), {"_study": "quick create", **fields}
+            )
+
+        self.assertRedirects(response, self.event.get_absolute_url())
+        create.assert_called_once_with(name="Thursday Rapid")
+        study = LichessStudy.objects.get(study_id="quick1")
+        self.assertEqual(study.chessnut_event_id, "42")
+        self.assertEqual(study.tournament_date, datetime.date(2026, 11, 20))
