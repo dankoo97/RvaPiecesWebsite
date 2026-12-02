@@ -870,3 +870,46 @@ class CalendarFeedTests(TestCase):
             response,
             "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Ftestserver%2Fevents%2Fcalendar.ics",
         )
+
+    def get_feed_for(self, events):
+        from icalendar import Calendar
+
+        with patch("events.calendar_feed.timezone.now", return_value=self.now):
+            response = self.client.get(reverse("calendar_feed"), {"events": events})
+        return Calendar.from_ical(response.content)
+
+    def test_feed_can_be_limited_to_some_events(self):
+        Event.objects.create(
+            name="Other Night",
+            slug="other-night",
+            is_published=True,
+            calendar=self.event.calendar,
+        )
+        everything = self.get_feed_for("")
+        self.assertEqual(
+            {str(e["url"]).rsplit("/", 2)[1] for e in everything.walk("VEVENT")},
+            {"club-night", "other-night"},
+        )
+
+        one = self.get_feed_for("club-night")
+        self.assertEqual(str(one["x-wr-calname"]), "RVA Pieces: Club Night")
+        self.assertTrue(
+            all(str(e["url"]).endswith("/club-night/") for e in one.walk("VEVENT"))
+        )
+
+        both = self.get_feed_for("club-night,other-night")
+        self.assertEqual(str(both["x-wr-calname"]), "RVA Pieces")
+        self.assertEqual(
+            {str(e["url"]).rsplit("/", 2)[1] for e in both.walk("VEVENT")},
+            {"club-night", "other-night"},
+        )
+
+        # A subscription to an event that's gone stays valid, just empty
+        gone = self.get_feed_for("no-such-event")
+        self.assertEqual(gone.walk("VEVENT"), [])
+
+    def test_event_page_links_to_its_own_feed(self):
+        response = self.client.get(self.event.get_absolute_url())
+        self.assertContains(
+            response, "webcal://testserver/events/calendar.ics?events=club-night"
+        )

@@ -101,7 +101,7 @@ def _description(*paragraphs):
     return "\n\n".join(paragraph for paragraph in paragraphs if paragraph)
 
 
-def build_calendar(events, build_absolute_uri, now=None):
+def build_calendar(events, build_absolute_uri, now=None, name=CALENDAR_NAME):
     """Return the feed for `events` as bytes. `build_absolute_uri` turns a path into a URL."""
     now = now or timezone.now()
     start = now - datetime.timedelta(days=DAYS_BEFORE)
@@ -112,7 +112,7 @@ def build_calendar(events, build_absolute_uri, now=None):
     cal.add("version", "2.0")
     cal.add("calscale", "GREGORIAN")
     cal.add("method", "PUBLISH")
-    cal.add("x-wr-calname", CALENDAR_NAME)
+    cal.add("x-wr-calname", name)
     cal.add("x-wr-timezone", timezone.get_current_timezone_name())
     cal.add(
         "refresh-interval",

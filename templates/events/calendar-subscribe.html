@@ -1,0 +1,10 @@
+{% load bootstrap_icons %}
+<div class="calendar-subscribe d-flex flex-wrap align-items-center gap-2">
+    <span>{{ label }}</span>
+    <a class="btn btn-sm btn-outline-primary"
+       href="{{ links.google }}"
+       target="_blank"
+       rel="noopener">{% bs_icon 'google' %} Google Calendar</a>
+    <a class="btn btn-sm btn-outline-primary" href="{{ links.webcal }}">{% bs_icon 'calendar-plus' %} Apple / Outlook</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ links.feed }}">{% bs_icon 'download' %} .ics file</a>
+</div>

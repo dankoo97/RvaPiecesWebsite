@@ -11,17 +11,7 @@
     <p>
         Check out our page on <a href="{% chessnut_page %}">Chess Nut</a> to sign up for our formal tournaments
     </p>
-    <div class="calendar-subscribe d-flex flex-wrap align-items-center gap-2">
-        <span>Add our schedule to your calendar, and it stays up to date:</span>
-        <a class="btn btn-sm btn-outline-primary"
-           href="{{ google_calendar_url }}"
-           target="_blank"
-           rel="noopener">{% bs_icon 'google' %} Google Calendar</a>
-        <a class="btn btn-sm btn-outline-primary"
-           href="{{ calendar_webcal_url }}">{% bs_icon 'calendar-plus' %} Apple / Outlook</a>
-        <a class="btn btn-sm btn-outline-secondary"
-           href="{{ calendar_feed_url }}">{% bs_icon 'download' %} .ics file</a>
-    </div>
+    {% include "events/calendar-subscribe.html" with links=calendar_links label="Add our schedule to your calendar, and it stays up to date:" %}
     {% for announcement in announcements %}
         {% autoescape off %}
             <div class="container">{% bs_icon 'exclamation-lg' extra_classes="text-danger" %}{{ announcement.content }}</div>
