@@ -8,6 +8,7 @@ from django.contrib.auth.models import User
 from django.http import HttpRequest
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.urls import reverse
 
 from .admin import EventAdmin
 from .chessnut import Chessnut
@@ -148,6 +149,24 @@ class EventTests(TestCase):
     def test_public_events_resolve(self):
         resolve = self.client.get(self.published_event.get_absolute_url())
         self.assertEqual(resolve.status_code, 200, "Failed to resolve published event")
+
+    def test_save_stores_chessnut_event_dates_as_iso_strings(self):
+        self.published_event.chessnut_events = {
+            "events": [
+                {
+                    "id": 1,
+                    "name": "Dated Event",
+                    "start_date": datetime.date(2026, 1, 1),
+                    "end_date": datetime.datetime(2026, 1, 31, 18, 30),
+                }
+            ]
+        }
+        self.published_event.save()
+
+        self.published_event.refresh_from_db()
+        (saved,) = self.published_event.chessnut_events["events"]
+        self.assertEqual(saved["start_date"], "2026-01-01")
+        self.assertEqual(saved["end_date"], "2026-01-31T18:30:00")
 
     def test_draft_events_return_404_for_anon_users(self):
         resolve = self.client.get(self.draft_event.get_absolute_url())
@@ -431,14 +450,51 @@ class MagicChessnutHandlerTests(TestCase):
 class LichessStudyQuickCreateTests(TestCase):
     def setUp(self):
         self.event = Event.objects.create(**test_events["test1"]).publish()
+        self.event.chessnut_events = {
+            "events": [
+                {
+                    "id": 42,
+                    "name": "Thursday Rapid",
+                    "slug": "thursday-rapid",
+                    "start_date": "2026-11-20",
+                    "end_date": "2026-11-20",
+                    "sections": [{"id": 7, "name": "Open"}],
+                }
+            ]
+        }
+        self.event.save()
         staff = User.objects.create_user("staff", password="pw", is_staff=True)
         self.client.force_login(staff)
 
     def post_study(self, **data):
         return self.client.post(
             self.event.get_absolute_url(),
-            {"_study": "Add Study", "tournament_date": "2026-11-15", **data},
+            {
+                "_study": "Add Study",
+                "tournament_date": "2026-11-15",
+                "chessnut_event_id": "42",
+                **data,
+            },
         )
+
+    def test_study_needs_a_chessnut_event(self, _studies):
+        with patch.object(LichessStudy, "create_lichess_study") as create:
+            response = self.post_study(
+                name="Old Study", study_id="abc123", chessnut_event_id=""
+            )
+        self.assertEqual(response.status_code, 200)
+        create.assert_not_called()
+        self.assertFalse(LichessStudy.objects.exists())
+        # The section holding the form opens so the error is visible
+        self.assertRegex(
+            response.content.decode(),
+            r'id="chessnut-accordion-collapse-lichess-study"\s+class="[^"]*\bshow\b',
+        )
+
+    def test_staff_see_link_study_section(self, studies):
+        response = self.client.get(self.event.get_absolute_url())
+        self.assertContains(response, "Link a Lichess study")
+        studies.assert_called()
 
     def test_new_name_creates_study_on_lichess(self, _studies):
         with patch.object(
@@ -529,3 +585,41 @@ class LichessStudyQuickCreateTests(TestCase):
         study = LichessStudy.objects.get(study_id="quick1")
         self.assertEqual(study.chessnut_event_id, "42")
         self.assertEqual(study.tournament_date, datetime.date(2026, 11, 20))
+
+
+@patch.object(LichessStudy, "get_all_lichess_studies")
+class EventStaffToolbarTests(TestCase):
+    def setUp(self):
+        self.draft = Event.objects.create(**test_events["test1"])
+        self.published = self.draft.publish()
+        self.draft.refresh_from_db()
+
+    def test_visitors_get_no_staff_controls_or_lichess_call(self, studies):
+        response = self.client.get(self.published.get_absolute_url())
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "event-staff-toolbar")
+        self.assertNotContains(response, "lichess-study-form")
+        studies.assert_not_called()
+
+    def test_published_event_edit_links_to_its_draft(self, studies):
+        studies.return_value = []
+        staff = User.objects.create_user("staff", password="pw", is_staff=True)
+        self.client.force_login(staff)
+        response = self.client.get(self.published.get_absolute_url())
+        self.assertContains(
+            response, reverse("admin:events_event_change", args=[self.draft.pk])
+        )
+        self.assertNotContains(response, 'name="_publish"')
+
+    def test_draft_shows_publish_edit_and_delete(self, studies):
+        studies.return_value = []
+        staff = User.objects.create_user("staff", password="pw", is_staff=True)
+        self.client.force_login(staff)
+        response = self.client.get(self.draft.get_absolute_url())
+        self.assertContains(response, 'name="_publish"')
+        self.assertContains(
+            response, reverse("admin:events_event_change", args=[self.draft.pk])
+        )
+        self.assertContains(
+            response, reverse("admin:events_event_delete", args=[self.draft.pk])
+        )

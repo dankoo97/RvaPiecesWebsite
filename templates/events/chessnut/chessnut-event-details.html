@@ -25,17 +25,27 @@
 {% endif %}
 {% with studies=event.lichess_studies.all|get_chessnut_studies:chessnut_event.id %}
     {% if studies %}
-        <h6 class="chessnut-study-label mt-3 mb-2">Lichess Studies</h6>
-        {% for study in studies %}
-            <div class="chessnut-study-actions mt-2">
-                <a href="{{ study.study_url }}"
-                   class="btn btn-outline-primary chessnut-study-button">{{ study.name }}</a>
-                <a href="{% url 'upload_game' event.slug %}?study_id={{ study.study_id }}"
-                   class="btn btn-success chessnut-study-button chessnut-submit-game-button">
-                    Submit a game to this study!
-                </a>
-            </div>
-        {% endfor %}
+        <h6 class="chessnut-study-label">Lichess Studies</h6>
+        <ul class="study-list">
+            {% for study in studies %}
+                <li class="study-card">
+                    <a href="{{ study.study_url }}"
+                       class="study-card-link"
+                       target="_blank"
+                       rel="noopener">
+                        <span class="study-card-icon">{% bs_icon 'journal-bookmark-fill' size='1.25em' %}</span>
+                        <span class="study-card-text">
+                            <span class="study-card-name">{{ study.name }}</span>
+                            <span class="study-card-meta">Open on Lichess {% bs_icon 'box-arrow-up-right' size='0.7em' %}</span>
+                        </span>
+                    </a>
+                    <a href="{% url 'upload_game' event.slug %}?study_id={{ study.study_id }}"
+                       class="btn study-card-submit">
+                        {% bs_icon 'plus-circle-fill' %} <span>Submit a game</span>
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
     {% elif request.user.is_superuser %}
         {# The server links an existing Lichess study with this name, or creates one #}
         <form method="post" action="{{ event.get_absolute_url }}">

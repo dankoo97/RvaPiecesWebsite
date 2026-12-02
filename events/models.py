@@ -211,7 +211,7 @@ class Event(models.Model):
         self.chessnut_events = self.chessnut_events or {"events": []}
         for event in self.chessnut_events.get("events", []):
             for date_field in ("start_date", "end_date"):
-                if event.get(date_field) is datetime.date:
+                if isinstance(event.get(date_field), datetime.date):
                     event[date_field] = event[date_field].isoformat()
 
         super().save(*args, **kwargs)
