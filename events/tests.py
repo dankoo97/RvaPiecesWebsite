@@ -149,6 +149,24 @@ class EventTests(TestCase):
         resolve = self.client.get(self.published_event.get_absolute_url())
         self.assertEqual(resolve.status_code, 200, "Failed to resolve published event")
 
+    def test_save_stores_chessnut_event_dates_as_iso_strings(self):
+        self.published_event.chessnut_events = {
+            "events": [
+                {
+                    "id": 1,
+                    "name": "Dated Event",
+                    "start_date": datetime.date(2026, 1, 1),
+                    "end_date": datetime.datetime(2026, 1, 31, 18, 30),
+                }
+            ]
+        }
+        self.published_event.save()
+
+        self.published_event.refresh_from_db()
+        (saved,) = self.published_event.chessnut_events["events"]
+        self.assertEqual(saved["start_date"], "2026-01-01")
+        self.assertEqual(saved["end_date"], "2026-01-31T18:30:00")
+
     def test_draft_events_return_404_for_anon_users(self):
         resolve = self.client.get(self.draft_event.get_absolute_url())
         self.assertEqual(resolve.status_code, 404, "Resolved draft event for anon user")
