@@ -41,6 +41,7 @@ CSRF_TRUSTED_ORIGINS = os.environ.get(
 # Application definition
 
 INSTALLED_APPS = [
+    "home.apps.HomeConfig",
     "userprofile.apps.UserprofileConfig",
     "events.apps.EventsConfig",
     "django.contrib.admin",

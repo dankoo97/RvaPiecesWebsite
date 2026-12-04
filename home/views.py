@@ -1,6 +1,7 @@
 from django.shortcuts import render
 
 from events.models import Event
+from home.models import Faq
 
 
 # Create your views here.
@@ -10,4 +11,4 @@ def index(request):
 
 
 def faq(request):
-    return render(request, "home/faq.html", {})
+    return render(request, "home/faq.html", {"faqs": Faq.objects.published()})
