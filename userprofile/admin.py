@@ -1,7 +1,19 @@
 from django.contrib import admin
 
-from .models import UserProfile
+from .models import ProfileLink, UserProfile
 
-# Register your models here.
 
-admin.site.register(UserProfile)
+class ProfileLinkInline(admin.StackedInline):
+    model = ProfileLink
+    extra = 0
+    fields = (
+        ("site_name", "username", "order"),
+        "profile_url",
+        "icon_url",
+        "icon_upload",
+    )
+
+
+@admin.register(UserProfile)
+class UserProfileAdmin(admin.ModelAdmin):
+    inlines = [ProfileLinkInline]
