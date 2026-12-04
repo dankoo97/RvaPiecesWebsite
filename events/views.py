@@ -248,7 +248,13 @@ class UploadGameView(SingleObjectMixin, generic.FormView):
             share_to_discord = form.cleaned_data["share_to_discord"]
             game = chess.pgn.read_game(StringIO(pgn_text))
             if game is None:
-                return HttpResponse("Invalid PGN", status=400)
+                messages.error(
+                    request,
+                    "That game couldn't be read. Please check it and try again.",
+                )
+                return self.render_to_response(
+                    self.get_context_data(form=form), status=400
+                )
 
             white_player_discord = form.cleaned_data["discord_white_player"] or None
             black_player_discord = form.cleaned_data["discord_black_player"] or None
@@ -263,10 +269,16 @@ class UploadGameView(SingleObjectMixin, generic.FormView):
             except ExternalWritesDisabled as e:
                 messages.warning(request, str(e))
                 return redirect(reverse("event", kwargs={"slug": study.event.slug}))
-            except ApiError as e:
-                messages.error(request, f"Error adding chapter: {e}")
-            except BerserkError as e:
-                messages.error(request, f"Error adding chapter: {e}")
+            except (ApiError, BerserkError) as e:
+                logger.warning("Adding game to study %s failed: %s", study.study_id, e)
+                messages.error(
+                    request,
+                    f"Lichess didn't accept the game ({e}). Your game is still below, so you can try again.",
+                )
+                # Send the form back with the game filled in rather than an empty error page.
+                return self.render_to_response(
+                    self.get_context_data(form=form), status=502
+                )
             else:
                 if share_to_discord:
                     for chapter in chapters:
@@ -280,7 +292,13 @@ class UploadGameView(SingleObjectMixin, generic.FormView):
                     request, f"Game added successfully to study! {study.study_url}"
                 )
                 return redirect(reverse("event", kwargs={"slug": study.event.slug}))
-        return HttpResponse(form.errors, status=400)
+        # The PGN is a hidden field, so its errors wouldn't show next to it; list every error in the message.
+        problems = "; ".join(
+            f"{form.fields[name].label if name in form.fields else 'Form'}: {' '.join(errors)}"
+            for name, errors in form.errors.items()
+        )
+        messages.error(request, f"The game wasn't submitted. {problems}")
+        return self.render_to_response(self.get_context_data(form=form), status=400)
 
 
 class ChessnutAPI(generic.View):

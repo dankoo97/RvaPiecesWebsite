@@ -920,3 +920,57 @@ class CalendarFeedTests(TestCase):
         self.assertContains(
             response, "webcal://testserver/events/calendar.ics?events=club-night"
         )
+
+
+class UploadGameErrorTests(TestCase):
+    PGN = '[Event "Test"]\n\n1. e4 e5 2. Nf3 Nc6 *'
+
+    def setUp(self):
+        cache.clear()
+        self.event = Event.objects.create(**test_events["test1"]).publish()
+        self.study = LichessStudy.objects.create(
+            study_id="study1", name="Study", event=self.event
+        )
+        self.url = reverse("upload_game", kwargs={"slug": self.event.slug})
+
+    def post(self, **data):
+        return self.client.post(
+            self.url,
+            {
+                "study": self.study.study_id,
+                "pgn": self.PGN,
+                "discord_game_orientation": "white",
+                **data,
+            },
+        )
+
+    def test_lichess_error_shows_form_again_with_the_game(self):
+        from berserk.exceptions import ApiError
+
+        with patch.object(
+            LichessStudy, "add_chapters", side_effect=ApiError(Exception("study full"))
+        ):
+            response = self.post()
+
+        self.assertEqual(response.status_code, 502)
+        self.assertTemplateUsed(response, "events/forms/submit_game_form.html")
+        # The submitted PGN is sent back so the page can restore the board.
+        self.assertContains(response, "1. e4 e5 2. Nf3 Nc6", status_code=502)
+        self.assertContains(response, "study full", status_code=502)
+        self.assertContains(response, "bg-danger", status_code=502)
+
+    def test_missing_pgn_explains_what_went_wrong(self):
+        response = self.post(pgn="")
+
+        self.assertEqual(response.status_code, 400)
+        self.assertTemplateUsed(response, "events/forms/submit_game_form.html")
+        self.assertContains(
+            response, "PGN Preview: This field is required.", status_code=400
+        )
+
+    def test_unreadable_pgn_shows_form_again(self):
+        with patch("events.views.chess.pgn.read_game", return_value=None):
+            response = self.post()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertContains(response, "couldn", status_code=400)

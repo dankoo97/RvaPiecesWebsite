@@ -63,18 +63,41 @@ function undoMove () {
     updateStatus();
 }
 
-function generateFromPgn(pgn) {
-    try {
-        game.loadPgn(pgn);
-    } catch (e) {
-        // Try without comments...
-        game.loadPgn(pgn.replace(/(\{[^}]*\})+/g, ''));
+function showPgnFeedback (message) {
+    const feedback = document.getElementById('pgn-feedback');
+    feedback.textContent = message;
+    feedback.classList.toggle('d-none', !message);
+    if (message) feedback.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+}
+
+// Returns the PGN that chess.js accepts (as-is, or with comments stripped), or null.
+function parseablePgn (pgn) {
+    for (const candidate of [pgn, pgn.replace(/(\{[^}]*\})+/g, '')]) {
+        try {
+            new Chess().loadPgn(candidate);
+            return candidate;
+        } catch (e) {
+            // try the next candidate
+        }
     }
+    return null;
+}
+
+function generateFromPgn(pgn) {
+    const validPgn = pgn && pgn.trim() ? parseablePgn(pgn) : null;
+    if (validPgn === null) {
+        showPgnFeedback("Couldn't read that PGN. Check that it's a complete game and try again.");
+        return false;
+    }
+    showPgnFeedback('');
+    // Load into the existing game object: the board and move list modules hold a reference to it.
+    game.loadPgn(validPgn);
     clearMoveList();
     updateHeadersFromPgn(game.getHeaders());
     updateMoveText(...game.history({verbose:true}));
     setPly(game.history().length);
     updateStatus();
+    return true;
 }
 
 function createCommonHeaders () {
@@ -177,17 +200,45 @@ document.getElementById('upload-pgn').onclick = () => {
     fileInput.click();
 };
 
+const pasteModalEl = document.getElementById('paste-pgn-modal');
+const pasteTextarea = document.getElementById('paste-pgn-text');
+
+function openPasteModal () {
+    pasteTextarea.value = '';
+    bootstrap.Modal.getOrCreateInstance(pasteModalEl).show();
+}
+
+pasteModalEl.addEventListener('shown.bs.modal', () => pasteTextarea.focus());
+
+document.getElementById('paste-pgn-load').onclick = () => {
+    if (generateFromPgn(pasteTextarea.value)) {
+        bootstrap.Modal.getOrCreateInstance(pasteModalEl).hide();
+    }
+};
+
 document.getElementById('paste-pgn').onclick = async () => {
+    // Many phone browsers (and Firefox) don't let pages read the clipboard,
+    // so fall back to a box the player can paste into themselves.
+    let text = '';
     try {
-        let text = await navigator.clipboard.readText()
-        generateFromPgn(text);
+        text = await navigator.clipboard.readText();
     } catch (err) {
-        console.error('Failed to read clipboard contents:', err);
+        // fall through to the paste box
+    }
+    if (text && text.trim()) {
+        generateFromPgn(text);
+    } else {
+        openPasteModal();
     }
 }
 
 document.getElementById('copy-pgn').onclick = async () => {
-    await navigator.clipboard.writeText(game.pgn());
+    try {
+        await navigator.clipboard.writeText(game.pgn());
+        showPgnFeedback('');
+    } catch (err) {
+        showPgnFeedback("Couldn't copy to the clipboard in this browser.");
+    }
 }
 
 document.getElementById('clear-pgn').onclick = () => {
@@ -196,6 +247,7 @@ document.getElementById('clear-pgn').onclick = () => {
     tagContainer.querySelectorAll('.tag-row').forEach(row => {row.remove()});
     clearMoveList();
     createCommonHeaders();
+    showPgnFeedback('');
     updateStatus();
 }
 
@@ -203,7 +255,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const form = document.querySelector('form');
     if (!form) return;
     form.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") {
+        if (event.key === "Enter" && event.target.tagName !== "TEXTAREA") {
             event.preventDefault();
         }
     });
@@ -263,6 +315,11 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 document.addEventListener('keydown', (event) => {
+    // Leave arrow keys alone while the player is typing or using a dropdown.
+    const target = event.target;
+    if (target.closest?.('input, textarea, select, [contenteditable="true"], .modal')) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
     switch (event.key) {
         case "ArrowRight":
             nextMoveButton.click();
@@ -329,6 +386,13 @@ setBoardEventConfig({
     callback: updateStatus,
 });
 
+// If the server sent the form back (e.g. Lichess rejected the game), restore the submitted game.
+const submittedPgn = $pgn.val();
+
 createCommonHeaders();
 resizeBoard();
 updateStatus();
+
+if (submittedPgn) {
+    generateFromPgn(submittedPgn);
+}
