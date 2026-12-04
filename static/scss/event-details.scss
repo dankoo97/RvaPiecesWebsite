@@ -289,3 +289,84 @@ $create-amber-text: #b45309; // darker amber, readable on white
     justify-content: center;
   }
 }
+
+// "Add to your calendar": one tinted bar with a pill button per calendar app
+.calendar-subscribe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 1rem 0;
+  padding: 0.6rem 0.75rem;
+  background-color: #faf5fa;
+  border: 1px solid rgba($club-purple, 0.2);
+  border-radius: 0.75rem;
+}
+
+.calendar-subscribe-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  color: #fff;
+  background-color: $club-purple;
+  border-radius: 50%;
+}
+
+.calendar-subscribe-label {
+  font-weight: 600;
+  color: $club-purple;
+}
+
+.calendar-subscribe-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.calendar-subscribe-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.85rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: $club-purple;
+  background-color: #fff;
+  border: 1px solid rgba($club-purple, 0.35);
+  border-radius: 2rem;
+
+  &:hover,
+  &:focus-visible {
+    color: #fff;
+    background-color: $club-purple;
+    border-color: $club-purple;
+  }
+}
+
+.calendar-subscribe-file {
+  color: #6c757d;
+  border-color: #dee2e6;
+}
+
+@media (max-width: 575.98px) {
+  .calendar-subscribe-options {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .calendar-subscribe-option {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+// The Google and Apple logos touch the edges of their 16x16 viewBox, and Bootstrap
+// Icons clips the svg, so a half-pixel offset shaved off their bottom row
+.calendar-subscribe-option svg {
+  flex-shrink: 0;
+  overflow: visible;
+}

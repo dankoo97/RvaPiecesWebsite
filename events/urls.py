@@ -5,6 +5,7 @@ from . import views
 
 urlpatterns = [
     path("schedule/", views.schedule, name="schedule"),
+    path("calendar.ics", views.calendar_feed, name="calendar_feed"),
     path("event/<slug:slug>/", views.EventView.as_view(), name="event"),
     path("", RedirectView.as_view(url="/events/schedule/", permanent=True)),
     path(

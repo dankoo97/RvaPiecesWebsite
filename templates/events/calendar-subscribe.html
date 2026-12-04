@@ -1,0 +1,15 @@
+{% load bootstrap_icons %}
+<div class="calendar-subscribe">
+    <span class="calendar-subscribe-icon">{% bs_icon 'calendar2-plus' size='1.2em' %}</span>
+    <span class="calendar-subscribe-label">{{ label }}</span>
+    <div class="calendar-subscribe-options">
+        <a class="btn calendar-subscribe-option"
+           href="{{ links.google }}"
+           target="_blank"
+           rel="noopener">{% bs_icon 'google' %} <span>Google</span></a>
+        <a class="btn calendar-subscribe-option" href="{{ links.webcal }}">{% bs_icon 'apple' %} <span>Apple / Outlook</span></a>
+        <a class="btn calendar-subscribe-option calendar-subscribe-file"
+           href="{{ links.feed }}"
+           title="Download the .ics file">{% bs_icon 'download' %} <span>.ics</span></a>
+    </div>
+</div>
