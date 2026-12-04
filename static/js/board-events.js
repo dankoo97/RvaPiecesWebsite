@@ -97,7 +97,9 @@ function removeSelectedSquare() {
     selectedSquare = null;
 }
 
-document.getElementById('board').addEventListener('mouseup', function(e) {
+// pointerup rather than mouseup: the board cancels touchstart so one-finger drags don't scroll the page,
+// which stops phones from sending the mouse events a tap normally produces.
+document.getElementById('board').addEventListener('pointerup', function(e) {
     const squareEl = e.target.closest('.square-55d63');
     const square = squareEl?.dataset.square;
     if (square) {

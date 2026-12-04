@@ -46,21 +46,24 @@
                 <span class="username">{{ userprofile.lichess }}</span>
             </a>
         {% endif %}
-        {% for key, value in userprofile.other_links.items %}
-            {% if value.profile_url %}
-                <a class="bio-link" href="{{ value.profile_url }}" target="_blank">
+        {% for link in userprofile.links.all %}
+            {% if link.profile_url %}
+                <a class="bio-link" href="{{ link.profile_url }}" target="_blank">
                 {% else %}
                     <div class="bio-link">
                     {% endif %}
                     <span class="account-label">
-                        {% if value.icon %}
-                            <span class="icon" style="background-image: url('{{ value.icon }}');"></span>
+                        {% if link.icon %}
+                            <span class="icon"
+                                  role="img"
+                                  aria-label="{{ link.site_name }}"
+                                  style="background-image: url('{{ link.icon }}')"></span>
                         {% else %}
                             {% bs_icon 'globe2' extra_classes='icon' %}
                         {% endif %}
                     </span>
-                    <span class="username">{{ value.username }}</span>
-                    {% if value.profile_url %}
+                    <span class="username">{{ link.username }}</span>
+                    {% if link.profile_url %}
                     </a>
                 {% else %}
                 </div>
