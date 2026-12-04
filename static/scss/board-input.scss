@@ -57,6 +57,20 @@ $board-size: calc(min(100vw - 1rem, 600px));
   padding: 0.5rem;
 }
 
+// On phones the move list sits under the board, so don't make it as tall as the board:
+// grow with the game and scroll after a few lines, keeping Submit within reach.
+@media (max-width: 767.98px) {
+  #move-list-wrapper {
+    max-height: none;
+  }
+
+  .move-list {
+    height: auto;
+    min-height: 3.5rem;
+    max-height: 35vh;
+  }
+}
+
 .move-text {
   box-sizing: border-box;
   border: 1px solid transparent;

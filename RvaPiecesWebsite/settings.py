@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 import os
 from pathlib import Path
+from django.contrib.messages import constants as message_constants
 from google.auth import impersonated_credentials
 import google.auth
 
@@ -223,6 +224,9 @@ USE_I18N = True
 
 USE_TZ = True
 
+
+# Messages are shown as toasts styled with bg-{tag}; Bootstrap calls the red one "danger", not "error".
+MESSAGE_TAGS = {message_constants.ERROR: "danger"}
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.2/howto/static-files/

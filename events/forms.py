@@ -380,6 +380,34 @@ class LichessStudyGameSubmissionForm(forms.Form):
             )
         )
 
+        # Fallback for browsers that won't let the page read the clipboard (most phones, Firefox).
+        # The textarea has no name, so it isn't submitted with the form.
+        paste_pgn_modal = HTML("""
+            <div class="modal fade" id="paste-pgn-modal" tabindex="-1" aria-labelledby="paste-pgn-modal-label" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="paste-pgn-modal-label">Paste PGN</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body">
+                            <label for="paste-pgn-text" class="form-label">Paste your game's PGN below.</label>
+                            <textarea id="paste-pgn-text" class="form-control font-monospace" rows="8"
+                                      autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                            <button type="button" class="btn btn-primary" id="paste-pgn-load">Load game</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        """)
+
+        pgn_feedback = HTML(
+            '<div id="pgn-feedback" class="alert alert-danger d-none mt-4 mb-0" role="alert"></div>'
+        )
+
         context_menu = Div(
             StrictButton(
                 css_id="delete-from-here-button",
@@ -410,9 +438,11 @@ class LichessStudyGameSubmissionForm(forms.Form):
             ),
             header_wrapper,
             share_to_discord_accordion,
+            pgn_feedback,
             pgn_buttons_wrapper,
             # Hidden
             board_settings_modal,
+            paste_pgn_modal,
             context_menu,
         )
 
