@@ -5,3 +5,10 @@
 .calendar-day figure * {
     max-height: 4em;
 }
+
+// Holidays the club is closed for stand in for an event icon
+.calendar-day-closed-icon {
+    display: block;
+    font-size: 3.25em;
+    line-height: 1.2;
+}

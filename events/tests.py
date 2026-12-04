@@ -673,3 +673,250 @@ class ChessnutAccordionOpenTests(TestCase):
             self.chessnut_event(3, "2026-12-08"),
         )
         self.assertEqual(ids, [3])
+
+
+class HolidayClosureTests(TestCase):
+    def setUp(self):
+        # The schedule page is cached; don't get another test's copy
+        cache.clear()
+
+    def test_closed_holidays(self):
+        from .holidays import closed_holiday
+
+        self.assertEqual(closed_holiday(datetime.date(2026, 11, 26)), "Thanksgiving")
+        self.assertEqual(closed_holiday(datetime.date(2027, 11, 25)), "Thanksgiving")
+        self.assertEqual(closed_holiday(datetime.date(2030, 11, 28)), "Thanksgiving")
+        self.assertEqual(closed_holiday(datetime.date(2026, 12, 25)), "Christmas")
+        # Other holidays are fair game
+        self.assertIsNone(closed_holiday(datetime.date(2026, 11, 19)))
+        self.assertEqual(closed_holiday(datetime.date(2026, 12, 24)), "Christmas Eve")
+        self.assertIsNone(closed_holiday(datetime.date(2026, 12, 23)))
+        self.assertEqual(closed_holiday(datetime.date(2026, 12, 31)), "New Year's Eve")
+        self.assertIsNone(closed_holiday(datetime.date(2027, 1, 1)))
+        self.assertIsNone(closed_holiday(datetime.date(2026, 7, 4)))
+
+    def test_schedule_skips_closed_holidays(self):
+        from recurring.models import CalendarEntry
+
+        calendar_entry = CalendarEntry(name="Daily")
+        calendar_entry.from_dict(
+            {
+                "events": [
+                    {
+                        "start_time": "2026-11-01T23:00:00+00:00",
+                        "end_time": "2026-11-02T01:00:00+00:00",
+                        "is_full_day": False,
+                        "recurrence_rule": {"frequency": "DAILY", "interval": 1},
+                    }
+                ]
+            }
+        )
+        Event.objects.create(
+            name="Daily Chess",
+            slug="daily-chess",
+            is_published=True,
+            calendar=calendar_entry,
+        )
+
+        now = datetime.datetime(2026, 11, 20, 12, tzinfo=datetime.timezone.utc)
+        with patch("events.views.timezone.now", return_value=now):
+            response = self.client.get(reverse("schedule"))
+
+        instances = response.context["event_instances"]
+        self.assertIn(datetime.date(2026, 11, 25), instances)
+        self.assertNotIn(datetime.date(2026, 11, 26), instances)
+        self.assertIn(datetime.date(2026, 11, 27), instances)
+        self.assertIn(datetime.date(2026, 12, 23), instances)
+        self.assertNotIn(datetime.date(2026, 12, 24), instances)
+        self.assertNotIn(datetime.date(2026, 12, 25), instances)
+        self.assertNotIn(datetime.date(2026, 12, 31), instances)
+        self.assertIn(datetime.date(2027, 1, 1), instances)
+        self.assertEqual(
+            response.context["closed_days"],
+            {
+                datetime.date(2026, 11, 26): {"name": "Thanksgiving", "icon": "🦃"},
+                datetime.date(2026, 12, 24): {
+                    "name": "Christmas Eve",
+                    "icon": "🎁",
+                },
+                datetime.date(2026, 12, 25): {
+                    "name": "Christmas",
+                    "icon": "🎄",
+                },
+                datetime.date(2026, 12, 31): {
+                    "name": "New Year's Eve",
+                    "icon": "🥂",
+                },
+            },
+        )
+        self.assertContains(response, "🦃")
+        self.assertContains(response, "🎄")
+        self.assertContains(response, "No meetings")
+
+
+class CalendarFeedTests(TestCase):
+    now = datetime.datetime(2026, 11, 20, 12, tzinfo=datetime.timezone.utc)
+
+    def setUp(self):
+        from recurring.models import CalendarEntry
+
+        cache.clear()
+        calendar_entry = CalendarEntry(name="Tuesdays and Thursdays")
+        calendar_entry.from_dict(
+            {
+                "events": [
+                    {
+                        # 6-9pm Eastern
+                        "start_time": "2026-11-03T23:00:00+00:00",
+                        "end_time": "2026-11-04T02:00:00+00:00",
+                        "is_full_day": False,
+                        "recurrence_rule": {
+                            "frequency": "WEEKLY",
+                            "interval": 1,
+                            "byweekday": ["TU", "TH"],
+                        },
+                    }
+                ]
+            }
+        )
+        self.event = Event.objects.create(
+            name="Club Night",
+            slug="club-night",
+            location="Richmond, VA",
+            is_published=True,
+            calendar=calendar_entry,
+            chessnut_events={
+                "events": [
+                    {
+                        "id": 1,
+                        "name": "December Swiss",
+                        "slug": "december-swiss",
+                        "start_date": "2026-12-01",
+                        "end_date": "2026-12-10",
+                    },
+                    {
+                        "id": 2,
+                        "name": "January Rapid",
+                        "slug": "january-rapid",
+                        "start_date": "2027-01-16",
+                    },
+                ]
+            },
+        )
+        Event.objects.create(name="Draft", slug="draft-event", calendar=calendar_entry)
+
+    def get_feed(self):
+        from icalendar import Calendar
+
+        with patch("events.calendar_feed.timezone.now", return_value=self.now):
+            response = self.client.get(reverse("calendar_feed"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/calendar; charset=utf-8")
+        entries = Calendar.from_ical(response.content).walk("VEVENT")
+        # Keyed by start: a datetime for meetings, a date for all-day entries
+        return response, {entry.decoded("dtstart"): entry for entry in entries}
+
+    def test_meetings_are_listed_in_utc(self):
+        _, entries = self.get_feed()
+        start = datetime.datetime(2026, 11, 24, 23, tzinfo=datetime.timezone.utc)
+        self.assertIn(start, entries)
+        entry = entries[start]
+        self.assertEqual(str(entry["summary"]), "Club Night")
+        self.assertEqual(
+            entry.decoded("dtend"),
+            datetime.datetime(2026, 11, 25, 2, tzinfo=datetime.timezone.utc),
+        )
+        self.assertEqual(str(entry["location"]), "Richmond, VA")
+        self.assertEqual(
+            str(entry["url"]), "http://testserver/events/event/club-night/"
+        )
+        self.assertEqual(str(entry["uid"]), "club-night-20261124T230000Z@rvapieces.org")
+
+    def test_closed_holidays_and_drafts_are_left_out(self):
+        _, entries = self.get_feed()
+        dates = sorted(
+            start.date() for start in entries if isinstance(start, datetime.datetime)
+        )
+        # Thanksgiving (Thu Nov 26) and Christmas Eve (Thu Dec 24) are skipped
+        self.assertIn(datetime.date(2026, 11, 24), dates)
+        self.assertNotIn(datetime.date(2026, 11, 26), dates)
+        self.assertIn(datetime.date(2026, 12, 22), dates)
+        self.assertNotIn(datetime.date(2026, 12, 24), dates)
+        # The draft shares the calendar but isn't published, so nothing is doubled
+        self.assertEqual(len(dates), len(set(dates)))
+
+    def test_meetings_during_a_tournament_are_labeled_with_it(self):
+        _, entries = self.get_feed()
+        summaries = {
+            start.date(): str(entry["summary"])
+            for start, entry in entries.items()
+            if isinstance(start, datetime.datetime)
+        }
+        self.assertEqual(summaries[datetime.date(2026, 11, 24)], "Club Night")
+        self.assertEqual(summaries[datetime.date(2026, 12, 1)], "December Swiss")
+        self.assertEqual(summaries[datetime.date(2026, 12, 10)], "December Swiss")
+        self.assertEqual(summaries[datetime.date(2026, 12, 15)], "Club Night")
+        description = str(
+            entries[datetime.datetime(2026, 12, 1, 23, tzinfo=datetime.timezone.utc)][
+                "description"
+            ]
+        )
+        self.assertIn("https://chessnut.club/e/december-swiss", description)
+
+    def test_tournament_outside_meetings_is_an_all_day_entry(self):
+        _, entries = self.get_feed()
+        # Saturday Jan 16 isn't a club night
+        entry = entries[datetime.date(2027, 1, 16)]
+        self.assertEqual(str(entry["summary"]), "January Rapid")
+        self.assertEqual(entry.decoded("dtend"), datetime.date(2027, 1, 17))
+
+    def test_schedule_links_to_the_feed(self):
+        response = self.client.get(reverse("schedule"))
+        self.assertContains(response, "webcal://testserver/events/calendar.ics")
+        self.assertContains(
+            response,
+            "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Ftestserver%2Fevents%2Fcalendar.ics",
+        )
+
+    def get_feed_for(self, events):
+        from icalendar import Calendar
+
+        with patch("events.calendar_feed.timezone.now", return_value=self.now):
+            response = self.client.get(reverse("calendar_feed"), {"events": events})
+        return Calendar.from_ical(response.content)
+
+    def test_feed_can_be_limited_to_some_events(self):
+        Event.objects.create(
+            name="Other Night",
+            slug="other-night",
+            is_published=True,
+            calendar=self.event.calendar,
+        )
+        everything = self.get_feed_for("")
+        self.assertEqual(
+            {str(e["url"]).rsplit("/", 2)[1] for e in everything.walk("VEVENT")},
+            {"club-night", "other-night"},
+        )
+
+        one = self.get_feed_for("club-night")
+        self.assertEqual(str(one["x-wr-calname"]), "RVA Pieces: Club Night")
+        self.assertTrue(
+            all(str(e["url"]).endswith("/club-night/") for e in one.walk("VEVENT"))
+        )
+
+        both = self.get_feed_for("club-night,other-night")
+        self.assertEqual(str(both["x-wr-calname"]), "RVA Pieces")
+        self.assertEqual(
+            {str(e["url"]).rsplit("/", 2)[1] for e in both.walk("VEVENT")},
+            {"club-night", "other-night"},
+        )
+
+        # A subscription to an event that's gone stays valid, just empty
+        gone = self.get_feed_for("no-such-event")
+        self.assertEqual(gone.walk("VEVENT"), [])
+
+    def test_event_page_links_to_its_own_feed(self):
+        response = self.client.get(self.event.get_absolute_url())
+        self.assertContains(
+            response, "webcal://testserver/events/calendar.ics?events=club-night"
+        )

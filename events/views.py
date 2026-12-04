@@ -20,6 +20,8 @@ from django.views.decorators.cache import cache_control
 from django.views.generic.detail import SingleObjectMixin
 
 from events.chessnut import Chessnut
+from events.calendar_feed import CALENDAR_NAME, build_calendar
+from events.holidays import HOLIDAY_ICONS, closed_holiday
 from events.forms import LichessStudyForm, LichessStudyGameSubmissionForm, ChessnutForm
 from events.models import Event, Announcement, LichessStudy
 from helpers.external_writes import ExternalWritesDisabled
@@ -125,6 +127,10 @@ class EventView(generic.DetailView):
             # Recalculate the calendar
             self.object.calendar.save()
             context["event_obj"] = self.object.calendar.events.first()
+            if self.object.is_published:
+                context["calendar_links"] = calendar_feed_links(
+                    self.request, [self.object.slug]
+                )
 
         today = datetime.date.today()
         active_events = []
@@ -324,6 +330,43 @@ class ChessnutAPI(generic.View):
         return HttpResponse(status=400)
 
 
+def calendar_feed_links(request, slugs=()):
+    """URLs for subscribing to the calendar feed, limited to the events in `slugs` if given."""
+    feed_url = request.build_absolute_uri(reverse("calendar_feed"))
+    if slugs:
+        feed_url += "?events=" + ",".join(slugs)
+    webcal_url = "webcal://" + feed_url.split("://", 1)[1]
+    return {
+        "feed": feed_url,
+        "webcal": webcal_url,
+        "google": "https://calendar.google.com/calendar/r?cid="
+        + quote(webcal_url, safe=""),
+    }
+
+
+@cache_control(max_age=60 * 60)
+def calendar_feed(request):
+    """
+    The schedule as an .ics file that calendar apps can subscribe to.
+
+    `?events=slug-a,slug-b` limits it to those events. Unknown slugs are ignored rather
+    than failing, so an existing subscription keeps working if an event goes away.
+    """
+    events = Event.objects.public().select_related("calendar")
+    name = CALENDAR_NAME
+    slugs = [slug for slug in request.GET.get("events", "").split(",") if slug]
+    if slugs:
+        events = events.filter(slug__in=slugs)
+        if len(slugs) == 1 and events:
+            name = f"{CALENDAR_NAME}: {events[0].name}"
+    response = HttpResponse(
+        build_calendar(events, request.build_absolute_uri, name=name),
+        content_type="text/calendar; charset=utf-8",
+    )
+    response["Content-Disposition"] = 'inline; filename="rvapieces.ics"'
+    return response
+
+
 @cache_control(max_age=60 * 60 * 24)
 def schedule(request):
     current_tz = timezone.get_current_timezone()
@@ -352,6 +395,9 @@ def schedule(request):
                 else:
                     instance = timezone.localtime(instance, current_tz)
 
+                if closed_holiday(instance.date()):
+                    continue
+
                 event_instances[instance.date()].append(
                     {
                         "event": event,
@@ -359,8 +405,16 @@ def schedule(request):
                     }
                 )
 
+    closed_days = {}
+    for offset in range(-7, 77):
+        day = month_start.date() + datetime.timedelta(days=offset)
+        if holiday := closed_holiday(day):
+            closed_days[day] = {"name": holiday, "icon": HOLIDAY_ICONS.get(holiday)}
+
     context = {
+        "calendar_links": calendar_feed_links(request),
         "event_instances": event_instances,
+        "closed_days": closed_days,
         "events": events,
         "curr_day": curr_datetime.date(),
         "curr_month": {

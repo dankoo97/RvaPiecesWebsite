@@ -4,23 +4,30 @@
 
 .bio-links {
 
-  .account-label {
-    text-align: center;
-    vertical-align: middle;
-    font-size: 2em;
-  }
-
-  a {
+  .bio-link {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0;
+    width: fit-content;
+    max-width: 100%;
     text-decoration: none;
     color: inherit;
   }
 
-  .username {
-    text-align: left;
-    vertical-align: middle;
-    align-content: center;
-    height: 3em;
+  .account-label {
+    flex: 0 0 4rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 3rem;
+    font-size: 2em;
+    line-height: 1;
+  }
 
+  .username {
+    min-width: 0;
+    overflow-wrap: anywhere;
     color: black;
     font-weight: bold;
   }
@@ -29,8 +36,8 @@
     background-repeat: no-repeat;
     background-size: contain;
     background-position: center;
-    min-width: 4rem;
-    min-height: 3rem;
+    width: 4rem;
+    height: 3rem;
     display: inline-block;
   }
 
