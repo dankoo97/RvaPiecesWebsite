@@ -15,12 +15,13 @@
     display: block;
     // Scale with the viewport so the icon fits a single day cell on phones
     // (about 1/7 of the screen width) and tops out at the desktop size.
-    font-size: clamp(1.1rem, 6vw, 3.25rem);
+    font-size: clamp(1.1rem, 8vw, 3.25rem);
     line-height: 1.2;
 }
 
-// Keep long holiday names (e.g. "Thanksgiving") inside their day cell
+// On phones the holiday name is hidden (the icon has an aria-label and the
+// title tooltip); from the sm breakpoint up there is room for it. Long names
+// still wrap inside the cell instead of widening it.
 .calendar-day-closed .figure-caption {
-    overflow-wrap: anywhere;
-    font-size: clamp(0.55rem, 2.4vw, 0.875em);
+    overflow-wrap: break-word;
 }

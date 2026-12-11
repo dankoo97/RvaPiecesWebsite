@@ -12,7 +12,7 @@
                       role="img"
                       aria-label="{{ closed_for.name }}">{{ closed_for.icon }}</span>
             {% endif %}
-            <span class="figure-caption text-center d-block"><b>{{ closed_for.name }}</b></span>
+            <span class="figure-caption text-center {% if closed_for.icon %}d-none d-sm-block{% else %}d-block{% endif %}"><b>{{ closed_for.name }}</b></span>
             <span class="figure-caption text-center d-none d-md-block fst-italic">No meetings</span>
         </figure>
     {% endif %}
