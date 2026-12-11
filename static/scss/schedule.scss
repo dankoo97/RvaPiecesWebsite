@@ -1,5 +1,9 @@
 .calendar-day {
     min-height: 5em;
+    // Flex columns refuse to shrink below their content's width by default, so
+    // wide children push the other days out of the 7-column grid on phones.
+    min-width: 0;
+    overflow: hidden;
 }
 
 .calendar-day figure * {
@@ -9,6 +13,14 @@
 // Holidays the club is closed for stand in for an event icon
 .calendar-day-closed-icon {
     display: block;
-    font-size: 3.25em;
+    // Scale with the viewport so the icon fits a single day cell on phones
+    // (about 1/7 of the screen width) and tops out at the desktop size.
+    font-size: clamp(1.1rem, 6vw, 3.25rem);
     line-height: 1.2;
+}
+
+// Keep long holiday names (e.g. "Thanksgiving") inside their day cell
+.calendar-day-closed .figure-caption {
+    overflow-wrap: anywhere;
+    font-size: clamp(0.55rem, 2.4vw, 0.875em);
 }
