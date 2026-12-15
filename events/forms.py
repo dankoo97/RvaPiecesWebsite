@@ -431,11 +431,6 @@ class LichessStudyGameSubmissionForm(forms.Form):
                 Div(
                     board_wrapper,
                     board_buttons,
-                    # Says why a move that would leave the king in check snapped back.
-                    HTML(
-                        '<div id="board-feedback" class="board-feedback text-danger text-center" '
-                        'role="status" aria-live="polite"></div>'
-                    ),
                     css_class="board-column col-12 col-md-6 d-flex flex-column",
                 ),
                 move_list_wrapper,

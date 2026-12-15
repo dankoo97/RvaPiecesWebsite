@@ -40,7 +40,7 @@ export function onDrop (source, target) {
                 to: target,
                 promotion: 'q'
             });
-            clearKingWarning();
+            clearFlash();
             // Recreating historical move
         } else if (history[config.moveTextObj.getPly()]?.from === source && history[config.moveTextObj.getPly()]?.to === target){
             config.moveTextObj.nextMove();
@@ -140,12 +140,10 @@ boardEl.addEventListener('pointerup', (e) => {
     setTimeout(() => handleTap(squareEl), 0);
 });
 
-// Flash the king and whatever attacks it, and say why, when a move would leave the king in check.
+// Flash the king and whatever attacks it when a move would leave the king in check.
 // Other illegal moves just snap back.
 const FLASH_MS = 1500;
-const MESSAGE_MS = 4000;
 let flashTimer = null;
-let messageTimer = null;
 
 function warnIfKingHangs(source, target) {
     const danger = hangingKing(config.game, source, target);
@@ -160,27 +158,12 @@ function warnIfKingHangs(source, target) {
         boardEl.querySelector(`[data-square="${square}"]`)?.classList.add('king-attacker');
     }
     flashTimer = setTimeout(clearFlash, FLASH_MS);
-
-    const feedback = document.getElementById('board-feedback');
-    if (feedback) {
-        clearTimeout(messageTimer);
-        feedback.textContent = danger.message;
-        messageTimer = setTimeout(() => { feedback.textContent = ''; }, MESSAGE_MS);
-    }
-    navigator.vibrate?.(80);
 }
 
+// Also called after a legal move, which makes the flash stale.
 function clearFlash() {
     clearTimeout(flashTimer);
     document.querySelectorAll('#board .king-danger, #board .king-attacker').forEach((el) => {
         el.classList.remove('king-danger', 'king-attacker');
     });
-}
-
-// A legal move makes the warning stale.
-function clearKingWarning() {
-    clearFlash();
-    clearTimeout(messageTimer);
-    const feedback = document.getElementById('board-feedback');
-    if (feedback) feedback.textContent = '';
 }
