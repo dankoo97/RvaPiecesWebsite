@@ -1,6 +1,8 @@
 media/
 secrets/
-static/styles/
+static/styles/*
+# Vendored, not built from scss: keep it in git so every deploy has it
+!static/styles/chessboard-1.0.0.min.css
 
 # Intellij Directories
 .idea/
