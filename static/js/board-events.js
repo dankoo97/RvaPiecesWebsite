@@ -1,3 +1,5 @@
+import { hangingKing } from './king-safety';
+
 let config = {};
 let selectedSquare = null;
 
@@ -38,6 +40,7 @@ export function onDrop (source, target) {
                 to: target,
                 promotion: 'q'
             });
+            clearKingWarning();
             // Recreating historical move
         } else if (history[config.moveTextObj.getPly()]?.from === source && history[config.moveTextObj.getPly()]?.to === target){
             config.moveTextObj.nextMove();
@@ -50,6 +53,7 @@ export function onDrop (source, target) {
 
     } catch (e) {
         if (e.message.includes('Invalid move')) {
+            warnIfKingHangs(source, target);
             return 'snapback';
         } else {
             throw e;
@@ -135,3 +139,48 @@ boardEl.addEventListener('pointerup', (e) => {
     // touch started on, so its touchend never reaches chessboard.js and the piece sticks to the finger.
     setTimeout(() => handleTap(squareEl), 0);
 });
+
+// Flash the king and whatever attacks it, and say why, when a move would leave the king in check.
+// Other illegal moves just snap back.
+const FLASH_MS = 1500;
+const MESSAGE_MS = 4000;
+let flashTimer = null;
+let messageTimer = null;
+
+function warnIfKingHangs(source, target) {
+    const danger = hangingKing(config.game, source, target);
+    if (!danger) return;
+
+    const boardEl = document.getElementById('board');
+    clearFlash();
+    // Force a reflow so the animation restarts when the same squares flash twice in a row.
+    void boardEl.offsetWidth;
+    boardEl.querySelector(`[data-square="${danger.kingSquare}"]`)?.classList.add('king-danger');
+    for (const square of danger.attackers) {
+        boardEl.querySelector(`[data-square="${square}"]`)?.classList.add('king-attacker');
+    }
+    flashTimer = setTimeout(clearFlash, FLASH_MS);
+
+    const feedback = document.getElementById('board-feedback');
+    if (feedback) {
+        clearTimeout(messageTimer);
+        feedback.textContent = danger.message;
+        messageTimer = setTimeout(() => { feedback.textContent = ''; }, MESSAGE_MS);
+    }
+    navigator.vibrate?.(80);
+}
+
+function clearFlash() {
+    clearTimeout(flashTimer);
+    document.querySelectorAll('#board .king-danger, #board .king-attacker').forEach((el) => {
+        el.classList.remove('king-danger', 'king-attacker');
+    });
+}
+
+// A legal move makes the warning stale.
+function clearKingWarning() {
+    clearFlash();
+    clearTimeout(messageTimer);
+    const feedback = document.getElementById('board-feedback');
+    if (feedback) feedback.textContent = '';
+}
