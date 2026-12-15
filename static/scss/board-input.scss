@@ -60,8 +60,37 @@ $board-size: calc(min(100vw - 1rem, 600px));
 // On phones the move list sits under the board, so don't make it as tall as the board:
 // grow with the game and scroll after a few lines, keeping Submit within reach.
 @media (max-width: 767.98px) {
+  // The board already fills the screen width, and a drag handle is no use to a finger.
+  #board-wrapper {
+    resize: none;
+  }
+
   #move-list-wrapper {
     max-height: none;
+  }
+
+  // Loading a game comes first, so put Upload/Paste/Copy/Clear on one full-width row
+  // and a full-width Submit under it.
+  .lichess-study-game-submission-form .btn-toolbar:has(.text-manipulation-buttons) {
+    flex-direction: column;
+    gap: 0.75rem;
+
+    .text-manipulation-buttons {
+      order: -1;
+      width: 100%;
+    }
+
+    .text-manipulation-button {
+      flex: 1 1 0;
+      white-space: nowrap;
+      padding-left: 0.25rem;
+      padding-right: 0.25rem;
+    }
+
+    [type="submit"] {
+      width: 100%;
+      margin-right: 0 !important;
+    }
   }
 
   .move-list {
