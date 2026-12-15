@@ -239,6 +239,10 @@ class ChessnutEventTests(TestCase):
         pass
 
 
+# Staff renders of an event page list the club's Lichess studies and Chessnut events for the
+# admin forms; return none so these tests don't need API keys or the network.
+@patch.object(LichessStudy, "get_all_lichess_studies", return_value=[])
+@patch.object(Chessnut, "get_all_chessnut_events", return_value=[])
 @patch(
     "django.contrib.messages.add_message", return_value=None
 )  # Ignore if the message is not displayed

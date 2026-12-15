@@ -15,6 +15,7 @@ from django.http import HttpResponseForbidden, HttpResponse, JsonResponse
 from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_cache_control
 from django.views import generic
 from django.views.decorators.cache import cache_control
 from django.views.generic.detail import SingleObjectMixin
@@ -385,7 +386,6 @@ def calendar_feed(request):
     return response
 
 
-@cache_control(max_age=60 * 60 * 24)
 def schedule(request):
     current_tz = timezone.get_current_timezone()
     curr_datetime = timezone.localtime(timezone.now(), current_tz)
@@ -457,4 +457,10 @@ def schedule(request):
         "weekdays": [*calendar.day_abbr[-1:], *calendar.day_abbr[:-1]],
         "announcements": Announcement.objects.filter(expires__gt=curr_datetime),
     }
-    return render(request, "events/schedule.html", context)
+    response = render(request, "events/schedule.html", context)
+    # Cached pages expire at midnight; drop this one sooner if an announcement expires first.
+    next_expiry = context["announcements"].values_list("expires", flat=True).first()
+    if next_expiry:
+        seconds_left = int((next_expiry - curr_datetime).total_seconds())
+        patch_cache_control(response, max_age=max(1, seconds_left))
+    return response

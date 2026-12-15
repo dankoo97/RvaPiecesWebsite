@@ -28,6 +28,18 @@ export function setCurrentPositionCls () {
     if (ply > 0) {
         const currentMove = allMoves[ply-1];
         currentMove.classList.add('current-position');
+        scrollMoveIntoView(currentMove);
+    }
+}
+
+// Scroll only the move list (it scrolls by itself on phones), never the page.
+function scrollMoveIntoView (moveEl) {
+    const list = moveList.getBoundingClientRect();
+    const move = moveEl.getBoundingClientRect();
+    if (move.top < list.top) {
+        moveList.scrollTop -= list.top - move.top;
+    } else if (move.bottom > list.bottom) {
+        moveList.scrollTop += move.bottom - list.bottom;
     }
 }
 

@@ -1,3 +1,5 @@
+import { hangingKing } from './king-safety';
+
 let config = {};
 let selectedSquare = null;
 
@@ -38,6 +40,7 @@ export function onDrop (source, target) {
                 to: target,
                 promotion: 'q'
             });
+            clearFlash();
             // Recreating historical move
         } else if (history[config.moveTextObj.getPly()]?.from === source && history[config.moveTextObj.getPly()]?.to === target){
             config.moveTextObj.nextMove();
@@ -50,6 +53,7 @@ export function onDrop (source, target) {
 
     } catch (e) {
         if (e.message.includes('Invalid move')) {
+            warnIfKingHangs(source, target);
             return 'snapback';
         } else {
             throw e;
@@ -97,17 +101,69 @@ function removeSelectedSquare() {
     selectedSquare = null;
 }
 
-// pointerup rather than mouseup: the board cancels touchstart so one-finger drags don't scroll the page,
-// which stops phones from sending the mouse events a tap normally produces.
-document.getElementById('board').addEventListener('pointerup', function(e) {
-    const squareEl = e.target.closest('.square-55d63');
-    const square = squareEl?.dataset.square;
-    if (square) {
-        if (selectedSquare && onDrop(selectedSquare.dataset.square, square) !== 'snapback') {
-            removeSelectedSquare();
-        } else if (squareEl.children.length > 0) {
-            setSelectedSquare(squareEl);
+// The square under a pointer, found by position: a touch keeps targeting the element it started on,
+// and during a drag the piece following the finger covers the squares.
+function squareAt(e) {
+    for (const squareEl of document.querySelectorAll('#board .square-55d63')) {
+        const r = squareEl.getBoundingClientRect();
+        if (e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom) {
+            return squareEl;
         }
-        config.callback(true);
     }
-})
+    return null;
+}
+
+function handleTap(squareEl) {
+    if (selectedSquare && onDrop(selectedSquare.dataset.square, squareEl.dataset.square) !== 'snapback') {
+        removeSelectedSquare();
+    } else if (squareEl.children.length > 0) {
+        setSelectedSquare(squareEl);
+    }
+    config.callback(true);
+}
+
+// pointerup rather than mouseup: the board cancels touchstart on pieces so dragging one doesn't scroll
+// the page, which stops phones from sending the mouse events a tap normally produces.
+let pointerDownSquare = null;
+const boardEl = document.getElementById('board');
+boardEl.addEventListener('pointerdown', (e) => {
+    pointerDownSquare = squareAt(e);
+});
+boardEl.addEventListener('pointerup', (e) => {
+    const squareEl = squareAt(e);
+    const isTap = squareEl && squareEl === pointerDownSquare;
+    pointerDownSquare = null;
+    // A drag to another square is chessboard.js's to finish.
+    if (!isTap) return;
+    // Wait for the touchend/mouseup that follows. Redrawing the board now would detach the piece a
+    // touch started on, so its touchend never reaches chessboard.js and the piece sticks to the finger.
+    setTimeout(() => handleTap(squareEl), 0);
+});
+
+// Flash the king and whatever attacks it when a move would leave the king in check.
+// Other illegal moves just snap back.
+const FLASH_MS = 1500;
+let flashTimer = null;
+
+function warnIfKingHangs(source, target) {
+    const danger = hangingKing(config.game, source, target);
+    if (!danger) return;
+
+    const boardEl = document.getElementById('board');
+    clearFlash();
+    // Force a reflow so the animation restarts when the same squares flash twice in a row.
+    void boardEl.offsetWidth;
+    boardEl.querySelector(`[data-square="${danger.kingSquare}"]`)?.classList.add('king-danger');
+    for (const square of danger.attackers) {
+        boardEl.querySelector(`[data-square="${square}"]`)?.classList.add('king-attacker');
+    }
+    flashTimer = setTimeout(clearFlash, FLASH_MS);
+}
+
+// Also called after a legal move, which makes the flash stale.
+function clearFlash() {
+    clearTimeout(flashTimer);
+    document.querySelectorAll('#board .king-danger, #board .king-attacker').forEach((el) => {
+        el.classList.remove('king-danger', 'king-attacker');
+    });
+}

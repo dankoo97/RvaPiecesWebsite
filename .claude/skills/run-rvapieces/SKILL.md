@@ -63,7 +63,8 @@ PYTHONPATH=.claude/skills/run-rvapieces DJANGO_SETTINGS_MODULE=agent_settings DJ
 
 - **Database:** a scratch SQLite file in `rvapieces-run/`, never the developer's `db.sqlite3`.
   It starts empty: no events until you add some.
-- **Page cache:** off. The real settings cache whole pages for 24h, so edits wouldn't show up.
+- **Page cache:** off. The real settings cache whole pages until midnight (cleared when staff save
+  something), so edits made outside a staff request, e.g. from a shell, could stay hidden.
 - **Outside services:** `EXTERNAL_WRITES_ENABLED=False`, so nothing is ever posted to Lichess or Discord.
 - **Lichess/Chessnut lookups:** without `LICHESS_API_TOKEN` / `CHESSNUT_API_KEY` in the
   environment, they return empty lists (the startup log says so). Export a real token before
@@ -72,7 +73,7 @@ PYTHONPATH=.claude/skills/run-rvapieces DJANGO_SETTINGS_MODULE=agent_settings DJ
 ## Run (human path)
 
 Set `DJANGO_SECRET_KEY` (and `DEBUG=1`), then `uv run python manage.py runserver`. That uses
-`db.sqlite3` in the repo and the 24h page cache. It's what the developer runs from IntelliJ on port 8000.
+`db.sqlite3` in the repo and the page cache. It's what the developer runs from IntelliJ on port 8000.
 
 ## Test
 
@@ -80,8 +81,8 @@ Set `DJANGO_SECRET_KEY` (and `DEBUG=1`), then `uv run python manage.py runserver
 DJANGO_SECRET_KEY=local-dev-only uv run python manage.py test
 ```
 
-Expected: `Ran 43 tests`, **2 errors** (`EventAdminTests.test_archive_as_admin`, `test_view_draft_as_admin`):
-`ValueError: LICHESS_API_TOKEN environment variable not set`. They pass only with a real token.
+Expected: `OK` with no errors, and no API keys needed (72 tests as of Dec 2026). The Lichess and
+Chessnut lookups on staff event pages are mocked in `EventAdminTests`.
 Don't run the tests with `agent_settings`: its Chessnut replacements make 9 `MagicChessnutHandlerTests` fail.
 
 ## Gotchas
