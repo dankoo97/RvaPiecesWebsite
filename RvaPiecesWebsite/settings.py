@@ -66,13 +66,15 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "helpers.middleware.WwwRedirectMiddleware",
-    "django.middleware.cache.UpdateCacheMiddleware",
+    "helpers.middleware.BrowserRevalidateMiddleware",
+    "helpers.middleware.UpdateCacheUntilMidnightMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "helpers.middleware.ClearCacheOnStaffWriteMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django.middleware.cache.FetchFromCacheMiddleware",
 ]
@@ -117,6 +119,9 @@ DATABASES = {
     }
 }
 
+# Whole pages are cached server-side until midnight (helpers.middleware), at most this long.
+# The cache lives in each container's /tmp, so every deploy starts with an empty one; staff
+# changes clear it, and browsers are told to check back rather than keep their own copy.
 CACHE_MIDDLEWARE_SECONDS = int(os.environ.get("CACHE_MIDDLEWARE_SECONDS", 60 * 60 * 24))
 CACHE_MIDDLEWARE_ALIAS = "default"
 CACHE_MIDDLEWARE_KEY_PREFIX = ""
