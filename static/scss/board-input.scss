@@ -171,3 +171,9 @@ $board-size: calc(min(100vw - 1rem, 600px));
 #share-to-discord-icon.bi-check-lg {
   color: green;
 }
+
+// The previous move's from and to squares. A tint over the square colour, so it shows on
+// light and dark squares and stays distinct from .selected-square's yellow outline.
+.square-55d63.last-move {
+  background-image: linear-gradient(rgba(155, 199, 0, 0.41), rgba(155, 199, 0, 0.41));
+}

@@ -52,6 +52,7 @@ function updateStatus (updateBoard = true) {
     previousMoveButton.disabled = getPly() === 0;
 
     setCurrentPositionCls();
+    highlightLastMove();
     // Update hidden pgn value
     $pgn.val(game.pgn());
 }
@@ -133,9 +134,22 @@ function updateHeader (key, value) {
     updateHeaderRow(key, value);
 }
 
+// Tint the squares the move leading to the shown position came from and went to.
+// chessboard.js rebuilds the squares on resize and flip, so this runs after those too.
+function highlightLastMove () {
+    const boardEl = document.getElementById('board');
+    boardEl.querySelectorAll('.last-move').forEach(el => el.classList.remove('last-move'));
+    const lastMove = game.history({verbose: true})[getPly() - 1];
+    if (!lastMove) return;
+    for (const square of [lastMove.from, lastMove.to]) {
+        boardEl.querySelector(`[data-square="${square}"]`)?.classList.add('last-move');
+    }
+}
+
 function resizeBoard () {
     if (!board) return;
     board.resize();
+    highlightLastMove();
 }
 
 window.addEventListener('resize', resizeBoard);
@@ -172,6 +186,7 @@ previousMoveButton.onclick = () => {
 
 document.getElementById('flip-board').onclick = () => {
     board.flip();
+    highlightLastMove();
 }
 
 document.getElementById('undo-move').onclick = () => {
