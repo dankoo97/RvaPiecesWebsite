@@ -80,8 +80,8 @@ Set `DJANGO_SECRET_KEY` (and `DEBUG=1`), then `uv run python manage.py runserver
 DJANGO_SECRET_KEY=local-dev-only uv run python manage.py test
 ```
 
-Expected: `Ran 43 tests`, **2 errors** (`EventAdminTests.test_archive_as_admin`, `test_view_draft_as_admin`):
-`ValueError: LICHESS_API_TOKEN environment variable not set`. They pass only with a real token.
+Expected: `OK` with no errors, and no API keys needed (72 tests as of Dec 2026). The Lichess and
+Chessnut lookups on staff event pages are mocked in `EventAdminTests`.
 Don't run the tests with `agent_settings`: its Chessnut replacements make 9 `MagicChessnutHandlerTests` fail.
 
 ## Gotchas
