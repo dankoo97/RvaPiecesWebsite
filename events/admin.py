@@ -127,22 +127,40 @@ class EventAdmin(admin.ModelAdmin):
             self.message_user(request, f"Published {obj}")
             return redirect(published_event.get_absolute_url())
         if "_test_discord" in request.POST:
-            try:
-                obj.send_discord_test_message()
-            except ExternalWritesDisabled as e:
-                self.message_user(request, str(e), messages.WARNING)
-            except DiscordPostError as e:
-                self.message_user(request, str(e), messages.ERROR)
-            else:
-                self.message_user(
-                    request, "Test message sent. Check the event's Discord channel."
-                )
+            self._send_discord_test(request, obj)
             return redirect(request.path)
         if "_archive" in request.POST:
             obj.archive()
             self.message_user(request, f"Archived {obj}")
             return redirect("admin:events_event_changelist")
         return super().response_change(request, obj)
+
+    def _send_discord_test(self, request, obj):
+        if not obj.discord_channel_id:
+            self.message_user(
+                request,
+                "No Discord channel is set. Paste the channel's link and save first.",
+                messages.WARNING,
+            )
+            return
+        try:
+            obj.send_discord_test_message()
+        except ExternalWritesDisabled as e:
+            self.message_user(request, str(e), messages.WARNING)
+            return
+        except DiscordPostError as e:
+            self.message_user(request, str(e), messages.ERROR)
+            return
+        message = "Test message sent. Check the event's Discord channel."
+        live = obj.published_version
+        if not obj.is_published and (
+            live is None or live.discord_channel_id != obj.discord_channel_id
+        ):
+            message += (
+                " Game submissions use the live event, so publish this draft "
+                "for shared games to go to this channel."
+            )
+        self.message_user(request, message)
 
 
 admin.site.register(Announcement)

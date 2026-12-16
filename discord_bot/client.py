@@ -29,7 +29,8 @@ def post_to_channel(
 ) -> None:
     """Post a message as the bot in `channel_id`. Raises DiscordPostError if it doesn't go through."""
     require_external_writes("Posting to Discord")
-    token = settings.DISCORD_BOT_TOKEN
+    # Secrets created with `echo ... | gcloud secrets create` keep a trailing newline.
+    token = settings.DISCORD_BOT_TOKEN.strip()
     if not token:
         raise DiscordPostError(
             "The site isn't connected to the Discord bot yet (its token isn't set), "
@@ -66,6 +67,11 @@ def _explain(response) -> str:
     except ValueError:
         error = {}
     code = error.get("code")
+    if response.status_code == 401:
+        return (
+            "Discord rejected the site's bot token (it's wrong or was reset). "
+            "Ask the developer to update the DISCORD_BOT_TOKEN secret."
+        )
     if code in (MISSING_ACCESS, MISSING_PERMISSIONS) or response.status_code == 403:
         return (
             "The bot doesn't have permission to post in that channel. In Discord, check that "

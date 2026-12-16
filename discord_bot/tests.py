@@ -432,3 +432,23 @@ class PostToChannelTests(TestCase):
         with self.assertRaises(ExternalWritesDisabled):
             self.send(content="hi")
         post.assert_not_called()
+
+
+@override_settings(DISCORD_BOT_TOKEN="tok\n", EXTERNAL_WRITES_ENABLED=True)
+@patch("discord_bot.client.requests.post")
+class PostToChannelReviewFixTests(TestCase):
+    def test_token_whitespace_is_stripped(self, post):
+        from discord_bot.client import post_to_channel
+
+        post.return_value = discord_response(200, {"id": "1"})
+        post_to_channel("222", content="hi")
+        self.assertEqual(post.call_args.kwargs["headers"], {"Authorization": "Bot tok"})
+
+    def test_unauthorized_points_at_the_token(self, post):
+        from discord_bot.client import DiscordPostError, post_to_channel
+
+        post.return_value = discord_response(
+            401, {"message": "401: Unauthorized", "code": 0}
+        )
+        with self.assertRaisesMessage(DiscordPostError, "bot token"):
+            post_to_channel("222", content="hi")

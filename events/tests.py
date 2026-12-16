@@ -1522,3 +1522,43 @@ class ShareOnlyWithChannelTests(TestCase):
         texts = [str(m) for m in response.context["messages"]]
         self.assertTrue(any("Game added successfully" in t for t in texts))
         self.assertTrue(any("sharing to Discord failed" in t for t in texts))
+
+
+@override_settings(EXTERNAL_WRITES_ENABLED=True)
+class DiscordTestMessageReviewFixTests(DiscordTestMessageTests):
+    def press(self, channel):
+        return self.client.post(
+            self.url,
+            {
+                "name": "Club Night",
+                "short_description": "x",
+                "long_description": "x",
+                "discord_channel_id": channel,
+                "chessnut_events": '{"events": []}',
+                "chessnut_handler": '{"enabled": false}',
+                "_test_discord": "1",
+            },
+            follow=True,
+        )
+
+    def test_cleared_channel_skips_discord(self):
+        with patch("events.models.post_to_channel") as post:
+            response = self.press("")
+        post.assert_not_called()
+        self.assertTrue(
+            any("No Discord channel is set" in m for m in self.messages(response))
+        )
+
+    def test_draft_reminds_to_publish(self):
+        with patch("events.models.post_to_channel"):
+            response = self.press("222")
+        self.assertTrue(any("publish" in m.lower() for m in self.messages(response)))
+
+    def test_published_event_has_no_publish_reminder(self):
+        live = self.event.publish()
+        url = reverse("admin:events_event_change", args=[live.pk])
+        with patch("events.models.post_to_channel"):
+            response = self.client.post(url, {"_test_discord": "1"}, follow=True)
+        texts = self.messages(response)
+        self.assertTrue(any("Test message sent" in m for m in texts), texts)
+        self.assertFalse(any("publish" in m.lower() for m in texts), texts)
