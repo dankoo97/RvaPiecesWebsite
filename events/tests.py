@@ -1463,3 +1463,62 @@ class DiscordTestMessageTests(TestCase):
         self.event.discord_channel_id = ""
         self.event.save()
         self.assertNotContains(self.client.get(self.url), 'name="_test_discord"')
+
+
+@override_settings(EXTERNAL_WRITES_ENABLED=True)
+class ShareOnlyWithChannelTests(TestCase):
+    PGN = UploadGameErrorTests.PGN
+
+    def setUp(self):
+        cache.clear()
+        self.event = Event.objects.create(**test_events["test1"]).publish()
+        self.study = LichessStudy.objects.create(
+            study_id="study1", name="Study", event=self.event
+        )
+        self.url = reverse("upload_game", kwargs={"slug": self.event.slug})
+
+    def set_channel(self, channel_id):
+        self.event.discord_channel_id = channel_id
+        self.event.save()
+
+    def submit(self, **patches):
+        with (
+            patch.object(LichessStudy, "add_chapters", return_value=[{"id": "c1"}]),
+            patch.object(LichessStudy, "share_to_discord", **patches) as share,
+        ):
+            response = self.client.post(
+                self.url,
+                {
+                    "study": self.study.study_id,
+                    "pgn": self.PGN,
+                    "discord_game_orientation": "white",
+                    "share_to_discord": "True",
+                },
+                follow=True,
+            )
+        return response, share
+
+    def test_no_channel_skips_sharing(self):
+        response, share = self.submit()
+        share.assert_not_called()
+        self.assertContains(response, "Game added successfully")
+
+    def test_no_channel_hides_discord_section(self):
+        response = self.client.get(self.url)
+        self.assertNotContains(response, "share-to-discord-accordion")
+        self.assertContains(response, "discord_game_orientation")
+
+    def test_channel_shows_discord_section(self):
+        self.set_channel("222")
+        self.assertContains(self.client.get(self.url), "share-to-discord-accordion")
+
+    def test_discord_failure_is_a_warning(self):
+        from discord_bot.client import DiscordPostError
+
+        self.set_channel("222")
+        response, share = self.submit(side_effect=DiscordPostError("x"))
+        share.assert_called_once()
+        self.assertEqual(response.redirect_chain[0][1], 302)
+        texts = [str(m) for m in response.context["messages"]]
+        self.assertTrue(any("Game added successfully" in t for t in texts))
+        self.assertTrue(any("sharing to Discord failed" in t for t in texts))
