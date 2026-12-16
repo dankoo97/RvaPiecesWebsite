@@ -7,10 +7,9 @@ https://discord.com/developers/docs/interactions/receiving-and-responding
 import datetime
 
 from django.conf import settings
-from django.utils import timezone
 
-from events.calendar_feed import event_occurrences
 from events.models import Event
+from events.upcoming import format_day, format_time, next_meeting
 
 # Registered with Discord by `manage.py register_discord_commands`. Rerun it after changing these.
 COMMANDS = [
@@ -44,8 +43,6 @@ WHICH_EVENT = (
 UNKNOWN_COMMAND = "I don't know that command."
 SOMETHING_WENT_WRONG = "Something went wrong on my end. Try /schedule in the meantime."
 
-# How far ahead to look for an event's next meeting
-NEXT_MEETING_WINDOW = datetime.timedelta(days=180)
 EMBED_COLOR = 0x1F4E79
 
 
@@ -56,16 +53,9 @@ def site_url(path_or_url: str) -> str:
     return settings.SITE_URL + path_or_url
 
 
-def next_meeting(event: Event) -> datetime.datetime | None:
-    """When `event` next meets (local time), skipping closed holidays, or None."""
-    now = timezone.now()
-    occurrences = event_occurrences(event, now, now + NEXT_MEETING_WINDOW)
-    return occurrences[0][0] if occurrences else None
-
-
 def _format_meeting(when: datetime.datetime) -> str:
-    # e.g. "Tue Nov 24, 6:00 PM", built by hand because %-I isn't portable
-    return f"{when:%a %b} {when.day}, {when.hour % 12 or 12}:{when:%M %p}"
+    # e.g. "Tue Nov 24, 6:00 PM"
+    return f"{format_day(when)}, {format_time(when)}"
 
 
 def event_embed(event: Event) -> dict:
