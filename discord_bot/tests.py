@@ -15,7 +15,8 @@ from discord_bot.commands import (
     WHICH_EVENT,
     site_url,
 )
-from events.models import Event
+from events.models import Announcement, Event
+from events.tests import one_off_calendar
 
 SIGNING_KEY = SigningKey.generate()
 PUBLIC_KEY = SIGNING_KEY.verify_key.encode().hex()
@@ -145,12 +146,61 @@ class CommandTests(TestCase):
         self.assertEqual(data["content"], content)
         self.assertEqual(data["flags"], 64)
 
-    def test_schedule_links_schedule(self):
+    def schedule_card(self):
         data = self.command("schedule")
-        self.assertEqual(
-            data["content"], "Here's the schedule: https://example.org/events/schedule/"
-        )
         self.assertNotIn("flags", data)
+        return data["embeds"][0]
+
+    def test_schedule_card(self):
+        embed = self.schedule_card()
+        self.assertEqual(embed["title"], "Coming up at RVA Pieces")
+        self.assertEqual(embed["url"], "https://example.org/events/schedule/")
+        self.assertEqual(
+            embed["description"],
+            "Tue Nov 24 · 6:00 PM · [Club Night](https://example.org/events/event/club-night/)\n"
+            "Thu Nov 26 · No event (Thanksgiving)\n\n"
+            "[Full schedule](https://example.org/events/schedule/)",
+        )
+
+    def test_schedule_card_announcements_first(self):
+        Announcement.objects.create(
+            content="No meeting Tuesday", expires=NOW + datetime.timedelta(days=1)
+        )
+        Announcement.objects.create(content="Old news", expires=None)
+        description = self.schedule_card()["description"]
+        self.assertTrue(
+            description.startswith("📣 No meeting Tuesday\n\nTue Nov 24"), description
+        )
+        self.assertNotIn("Old news", description)
+
+    def test_schedule_card_featured(self):
+        Event.objects.create(
+            name="Winter Open",
+            is_published=True,
+            is_promoted=True,
+            calendar=one_off_calendar(
+                "Winter Open", "2027-01-16T15:00:00+00:00", "2027-01-16T22:00:00+00:00"
+            ),
+        )
+        self.assertIn(
+            "\n\n**Featured**\n"
+            "⭐ [Winter Open](https://example.org/events/event/winter-open/) · next Sat Jan 16"
+            "\n\n[Full schedule]",
+            self.schedule_card()["description"],
+        )
+
+    def test_schedule_card_empty(self):
+        Event.objects.all().delete()
+        with patch(
+            "django.utils.timezone.now",
+            return_value=datetime.datetime(2026, 6, 1, 12, tzinfo=datetime.UTC),
+        ):
+            description = self.schedule_card()["description"]
+        self.assertEqual(
+            description,
+            "Nothing scheduled in the next 7 days.\n\n"
+            "[Full schedule](https://example.org/events/schedule/)",
+        )
 
     def test_event_by_slug(self):
         data = self.command("event", name="club-night")

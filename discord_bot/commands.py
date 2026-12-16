@@ -7,13 +7,24 @@ https://discord.com/developers/docs/interactions/receiving-and-responding
 import datetime
 
 from django.conf import settings
+from django.urls import reverse
+from django.utils import timezone
 
-from events.models import Event
-from events.upcoming import format_day, format_time, next_meeting
+from events.models import Announcement, Event
+from events.upcoming import (
+    WINDOW_DAYS,
+    describe,
+    describe_featured,
+    featured,
+    format_day,
+    format_time,
+    next_meeting,
+    upcoming,
+)
 
 # Registered with Discord by `manage.py register_discord_commands`. Rerun it after changing these.
 COMMANDS = [
-    {"name": "schedule", "type": 1, "description": "Link to the RVA Pieces schedule"},
+    {"name": "schedule", "type": 1, "description": "What's coming up at RVA Pieces"},
     {
         "name": "event",
         "type": 1,
@@ -41,6 +52,7 @@ WHICH_EVENT = (
     "Which event? Start typing a name, or use /schedule to see everything coming up."
 )
 UNKNOWN_COMMAND = "I don't know that command."
+NOTHING_SCHEDULED = f"Nothing scheduled in the next {WINDOW_DAYS} days."
 SOMETHING_WENT_WRONG = "Something went wrong on my end. Try /schedule in the meantime."
 
 EMBED_COLOR = 0x1F4E79
@@ -118,16 +130,43 @@ def _channel_event(channel_id: str | None) -> Event | None:
     )
 
 
+def schedule_embed() -> dict:
+    """A card with announcements, the coming week, featured events and a schedule link."""
+    schedule_link = site_url(reverse("schedule"))
+
+    def event_link(event: Event) -> str:
+        return site_url(event.get_absolute_url())
+
+    week = upcoming()
+    parts = []
+    announcements = Announcement.objects.filter(expires__gt=timezone.now())
+    if announcements:
+        parts.append("\n".join(f"📣 {a.content}" for a in announcements))
+    parts.append(
+        "\n".join(describe(item, link=event_link) for item in week) or NOTHING_SCHEDULED
+    )
+    if featured_items := featured(exclude=[item.event for item in week if item.event]):
+        parts.append(
+            "\n".join(
+                ["**Featured**"]
+                + [describe_featured(item, link=event_link) for item in featured_items]
+            )
+        )
+    parts.append(f"[Full schedule]({schedule_link})")
+
+    return {
+        "title": "Coming up at RVA Pieces",
+        "url": schedule_link,
+        "description": "\n\n".join(parts),
+        "color": EMBED_COLOR,
+    }
+
+
 def handle_command(interaction: dict) -> dict:
     """The reply to a slash command."""
     command = interaction.get("data", {}).get("name")
     if command == "schedule":
-        return {
-            "type": CHANNEL_MESSAGE,
-            "data": {
-                "content": f"Here's the schedule: {site_url('/events/schedule/')}"
-            },
-        }
+        return {"type": CHANNEL_MESSAGE, "data": {"embeds": [schedule_embed()]}}
     if command == "event":
         if name := (_options(interaction).get("name") or "").strip():
             event = _find_event(name)
