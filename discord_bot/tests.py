@@ -1,8 +1,13 @@
+import datetime
 import json
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from nacl.signing import SigningKey
+
+from discord_bot.commands import NOT_FOUND, WHICH_EVENT, site_url
+from events.models import Event
 
 SIGNING_KEY = SigningKey.generate()
 PUBLIC_KEY = SIGNING_KEY.verify_key.encode().hex()
@@ -59,3 +64,139 @@ class InteractionEndpointTests(TestCase):
 
     def test_unknown_interaction_type_is_bad_request(self):
         self.assertEqual(post_interaction(self.client, {"type": 99}).status_code, 400)
+
+
+NOW = datetime.datetime(2026, 11, 20, 12, tzinfo=datetime.UTC)
+
+
+def club_night_calendar():
+    """Tuesdays and Thursdays, 6-9pm Eastern, from Nov 3 2026 (as in events.tests)."""
+    from recurring.models import CalendarEntry
+
+    calendar_entry = CalendarEntry(name="Tuesdays and Thursdays")
+    calendar_entry.from_dict(
+        {
+            "events": [
+                {
+                    "start_time": "2026-11-03T23:00:00+00:00",
+                    "end_time": "2026-11-04T02:00:00+00:00",
+                    "is_full_day": False,
+                    "recurrence_rule": {
+                        "frequency": "WEEKLY",
+                        "interval": 1,
+                        "byweekday": ["TU", "TH"],
+                    },
+                }
+            ]
+        }
+    )
+    return calendar_entry
+
+
+@override_settings(DISCORD_PUBLIC_KEY=PUBLIC_KEY, SITE_URL="https://example.org")
+class CommandTests(TestCase):
+    def setUp(self):
+        self.event = Event.objects.create(
+            name="Club Night",
+            short_description="Casual chess every week",
+            location="Richmond, VA",
+            is_published=True,
+            calendar=club_night_calendar(),
+            discord_channel_id="111",
+            tournament_event_link="https://t.example/x",
+            tournament_pairings_link="https://p.example/x",
+        )
+        now_patcher = patch("django.utils.timezone.now", return_value=NOW)
+        now_patcher.start()
+        self.addCleanup(now_patcher.stop)
+
+    def command(self, command_name, channel_id="999", **options):
+        response = post_interaction(
+            self.client,
+            {
+                "type": 2,
+                "channel_id": channel_id,
+                "data": {
+                    "name": command_name,
+                    "options": [
+                        {"name": k, "type": 3, "value": v} for k, v in options.items()
+                    ],
+                },
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["type"], 4)
+        return body["data"]
+
+    @staticmethod
+    def fields(embed):
+        return {field["name"]: field["value"] for field in embed.get("fields", [])}
+
+    def assert_private_reply(self, data, content):
+        self.assertEqual(data["content"], content)
+        self.assertEqual(data["flags"], 64)
+
+    def test_schedule_links_schedule(self):
+        data = self.command("schedule")
+        self.assertEqual(
+            data["content"], "Here's the schedule: https://example.org/events/schedule/"
+        )
+        self.assertNotIn("flags", data)
+
+    def test_event_by_slug(self):
+        data = self.command("event", name="club-night")
+        self.assertNotIn("flags", data)
+        embed = data["embeds"][0]
+        self.assertEqual(embed["title"], "Club Night")
+        self.assertEqual(embed["url"], "https://example.org/events/event/club-night/")
+        self.assertEqual(embed["description"], "Casual chess every week")
+        fields = self.fields(embed)
+        self.assertEqual(fields["Next"], "Tue Nov 24, 6:00 PM")
+        self.assertEqual(fields["Location"], "Richmond, VA")
+        self.assertEqual(fields["Links"], "[Pairings](https://p.example/x)")
+
+    def test_event_by_name_case_insensitive(self):
+        data = self.command("event", name="club night")
+        self.assertEqual(data["embeds"][0]["title"], "Club Night")
+
+    def test_event_without_calendar_has_no_next_field(self):
+        Event.objects.create(name="Simul", is_published=True)
+        fields = self.fields(self.command("event", name="simul")["embeds"][0])
+        self.assertNotIn("Next", fields)
+        self.assertNotIn("Location", fields)
+        self.assertNotIn("Links", fields)
+
+    def test_draft_and_archived_not_found(self):
+        draft = Event.objects.create(name="Club Night")
+        archived = Event.objects.create(
+            name="Old Night", is_archived=True, archived_at=NOW
+        )
+        for value in (draft.slug, archived.slug, "Old Night"):
+            with self.subTest(value=value):
+                self.assert_private_reply(self.command("event", name=value), NOT_FOUND)
+
+    def test_event_channel_default(self):
+        data = self.command("event", channel_id="111")
+        self.assertEqual(data["embeds"][0]["title"], "Club Night")
+
+    def test_no_name_outside_event_channel_asks_which_event(self):
+        self.assert_private_reply(self.command("event"), WHICH_EVENT)
+
+    def test_draft_only_channel_asks_which_event(self):
+        Event.objects.create(name="Draft Night", discord_channel_id="222")
+        self.assert_private_reply(self.command("event", channel_id="222"), WHICH_EVENT)
+
+    def test_unknown_command(self):
+        self.assert_private_reply(self.command("nope"), "I don't know that command.")
+
+    def test_relative_icon_made_absolute(self):
+        self.event.icon.name = "media/images/events/x.png"
+        self.event.save()
+        embed = self.command("event", name="club-night")["embeds"][0]
+        self.assertTrue(embed["thumbnail"]["url"].startswith("https://example.org/"))
+
+    def test_site_url_keeps_absolute_urls(self):
+        self.assertEqual(
+            site_url("https://cdn.example/x.png"), "https://cdn.example/x.png"
+        )
