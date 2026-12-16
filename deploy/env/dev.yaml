@@ -9,6 +9,10 @@ env:
   GS_FILE_OVERWRITE: "False"
   # Read from Lichess/Chessnut/Discord, but don't create anything on them.
   EXTERNAL_WRITES_ENABLED: "False"
+  SITE_URL: "https://dev---rva-pieces-website-7er2of6acq-uk.a.run.app"
+  # Public key of the *test* Discord application, so dev never answers the club's server.
+  # Not a secret. Empty turns the bot off: every interaction is rejected.
+  DISCORD_PUBLIC_KEY: ""
 # To give dev its own credentials later, override them here, e.g.:
 # secrets:
 #   LICHESS_API_TOKEN: "LICHESS_API_TOKEN_DEV:latest"

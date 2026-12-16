@@ -1,12 +1,14 @@
 import datetime
 import json
-from unittest.mock import patch
+import os
+from unittest.mock import Mock, patch
 
+from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from nacl.signing import SigningKey
 
-from discord_bot.commands import NOT_FOUND, WHICH_EVENT, site_url
+from discord_bot.commands import COMMANDS, NOT_FOUND, WHICH_EVENT, site_url
 from events.models import Event
 
 SIGNING_KEY = SigningKey.generate()
@@ -237,3 +239,31 @@ class AutocompleteTests(TestCase):
         for i in range(30):
             Event.objects.create(name=f"Event {i:02}", is_published=True)
         self.assertEqual(len(self.choices("")), 25)
+
+
+DISCORD_ENV = {"DISCORD_APPLICATION_ID": "123", "DISCORD_BOT_TOKEN": "secret-token"}
+
+
+@patch("discord_bot.management.commands.register_discord_commands.requests.put")
+class RegisterCommandTests(TestCase):
+    def test_puts_definitions(self, put):
+        put.return_value = Mock(status_code=200, text="[]")
+        with patch.dict(os.environ, DISCORD_ENV):
+            call_command("register_discord_commands", stdout=Mock())
+        put.assert_called_once_with(
+            "https://discord.com/api/v10/applications/123/commands",
+            headers={"Authorization": "Bot secret-token"},
+            json=COMMANDS,
+            timeout=10,
+        )
+
+    def test_missing_env_raises(self, put):
+        blank = dict.fromkeys(DISCORD_ENV, "")
+        with patch.dict(os.environ, blank), self.assertRaises(CommandError):
+            call_command("register_discord_commands")
+        put.assert_not_called()
+
+    def test_discord_error_raises(self, put):
+        put.return_value = Mock(status_code=401, text="401: Unauthorized")
+        with patch.dict(os.environ, DISCORD_ENV), self.assertRaises(CommandError):
+            call_command("register_discord_commands")

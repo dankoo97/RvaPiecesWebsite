@@ -2,3 +2,7 @@
 env:
   DJANGO_LOGLEVEL: "debug"
   REMOTE_DB_PATH: "db.sqlite3"
+  SITE_URL: "https://rvapieces.org"
+  # Public key of the production Discord application (Developer Portal > General Information).
+  # Not a secret. Empty turns the bot off: every interaction is rejected.
+  DISCORD_PUBLIC_KEY: ""
