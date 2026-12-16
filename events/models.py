@@ -6,7 +6,6 @@ from io import StringIO
 
 import berserk
 import chess.pgn
-from discord_webhook.webhook import DiscordWebhook, DiscordEmbed
 
 from django.db import models, transaction
 from django.utils.text import slugify
@@ -14,6 +13,7 @@ from django_ckeditor_5.fields import CKEditor5Field
 from recurring.models import CalendarEntry
 from django.utils import timezone
 
+from discord_bot.client import post_to_channel
 from events.chessnut import Chessnut, ChessnutAPIError
 from helpers.external_writes import require_external_writes
 from helpers.models import PrettyJSONEncoder
@@ -106,8 +106,15 @@ class Event(models.Model):
         "self", on_delete=models.SET_NULL, blank=True, null=True, related_name="+"
     )
 
-    discord_channel_id = models.CharField(max_length=100, null=True, blank=True)
-    discord_webhook_urls = models.JSONField(default=dict, null=True, blank=True)
+    discord_channel_id = models.CharField(
+        "Discord channel",
+        max_length=100,
+        null=True,
+        blank=True,
+        help_text="Right-click the event's channel in Discord → Copy Link, and paste it here. "
+        "Shared games are posted there, and the bot's slash commands know this channel "
+        "is for this event.",
+    )
 
     tournament_event_link = models.URLField(blank=True)
     tournament_pairings_link = models.URLField(blank=True)
@@ -176,7 +183,6 @@ class Event(models.Model):
                 tournament_pairings_link=self.tournament_pairings_link,
                 tournament_standings_link=self.tournament_standings_link,
                 discord_channel_id=self.discord_channel_id,
-                discord_webhook_urls=self.discord_webhook_urls,
                 chessnut_events=self.chessnut_events,
                 chessnut_handler=self.chessnut_handler or default_chessnut_handler(),
             )
@@ -505,32 +511,24 @@ class LichessStudy(models.Model):
         """
         require_external_writes("Sharing to Discord")
 
-        webhook = DiscordWebhook(url=self.event.discord_webhook_urls["study"])
         chapter_url = f"{self.study_url}/{lichess_chapter_id}"
         dev = {
             "name": "dan_koontz",
             "id": "906504873976147979",
         }
-        webhook.allowed_mentions = {"parse": ["users"]}
-
-        embed = DiscordEmbed(
-            description=f"""
-                Check out this game!
-
-                Questions? Contact the developer: [@{dev["name"]}](https://discord.com/users/{dev["id"]})
-            """,
-        )
-        embed.set_url(url=chapter_url)
-        embed.set_footer(text="This game was submitted via rvapieces.org")
-        embed.set_image(url=f"{chapter_url}.gif")
-        embed.set_timestamp()
-        embed.set_color(0x9246E3)
-
+        embed = {
+            "description": "Check out this game!\n\n"
+            f"Questions? Contact the developer: [@{dev['name']}](https://discord.com/users/{dev['id']})",
+            "url": chapter_url,
+            "footer": {"text": "This game was submitted via rvapieces.org"},
+            "image": {"url": f"{chapter_url}.gif"},
+            "timestamp": timezone.now().isoformat(),
+            "color": 0x9246E3,
+        }
         if "White" in game.headers and "Black" in game.headers:
-            embed.set_title(f"{game.headers['White']} vs {game.headers['Black']}")
+            embed["title"] = f"{game.headers['White']} vs {game.headers['Black']}"
 
-        webhook.add_embed(embed)
-        webhook.execute()
+        post_to_channel(self.event.discord_channel_id, embeds=[embed])
 
     def download_study(self):
         """

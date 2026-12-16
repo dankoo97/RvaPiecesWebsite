@@ -42,7 +42,7 @@ class EventAdmin(admin.ModelAdmin):
         ),
         (
             "Discord Integration",
-            {"fields": ("discord_channel_id", "discord_webhook_urls")},
+            {"fields": ("discord_channel_id",)},
         ),
         (
             "Tournament",

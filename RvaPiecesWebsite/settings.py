@@ -175,6 +175,8 @@ SITE_URL = os.environ.get("SITE_URL", "http://127.0.0.1:8000").rstrip("/")
 # The Discord application's public key, used to check that interactions really come from
 # Discord. Empty means the bot is off: every interaction is rejected.
 DISCORD_PUBLIC_KEY = os.environ.get("DISCORD_PUBLIC_KEY", "")
+# The bot's token, for posting shared games. A secret: comes from Secret Manager in prod.
+DISCORD_BOT_TOKEN = os.environ.get("DISCORD_BOT_TOKEN", "")
 
 GS_BUCKET_NAME = os.environ.get("GS_BUCKET_NAME")
 # Prefix for collected static files inside the bucket. The dev deployment sets this so its

@@ -1326,3 +1326,24 @@ class EventPreviewTests(TestCase):
         )
         cache.clear()
         self.assertEqual(self.client.get(draft.get_absolute_url()).status_code, 404)
+
+
+@override_settings(EXTERNAL_WRITES_ENABLED=True)
+class ShareToDiscordTests(TestCase):
+    def test_posts_game_card_to_event_channel(self):
+        import chess.pgn
+        from io import StringIO
+
+        event = Event.objects.create(name="Club Night", discord_channel_id="222")
+        study = LichessStudy.objects.create(study_id="study1", name="S", event=event)
+        game = chess.pgn.read_game(StringIO('[White "A"]\n[Black "B"]\n\n1. e4 *'))
+
+        with patch("events.models.post_to_channel") as post:
+            study.share_to_discord(game, "c1")
+
+        post.assert_called_once()
+        self.assertEqual(post.call_args.args, ("222",))
+        (embed,) = post.call_args.kwargs["embeds"]
+        self.assertEqual(embed["url"], f"{study.study_url}/c1")
+        self.assertTrue(embed["image"]["url"].endswith("/c1.gif"))
+        self.assertEqual(embed["title"], "A vs B")
