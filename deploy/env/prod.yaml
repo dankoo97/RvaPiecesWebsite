@@ -5,4 +5,4 @@ env:
   SITE_URL: "https://rvapieces.org"
   # Public key of the production Discord application (Developer Portal > General Information).
   # Not a secret. Empty turns the bot off: every interaction is rejected.
-  DISCORD_PUBLIC_KEY: ""
+  DISCORD_PUBLIC_KEY: "710476e61fbdcdb519f531265532a3d4d5edd5fd3755db6019244828310d0b28"
