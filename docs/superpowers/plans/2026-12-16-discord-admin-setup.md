@@ -2,165 +2,148 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Organizers connect an event to Discord from the admin by pasting links, can test the webhook, and game submission never crashes on missing/broken Discord setup.
+**Goal:** Organizers connect an event to Discord by pasting a channel link; the club bot posts shared games there; a test button confirms it works; game submission never crashes on missing/broken Discord setup.
 
-**Architecture:** Replace the `Event.discord_webhook_urls` JSON field with a typed `discord_study_webhook_url` URLField (data migration keeps existing values). An `EventAdminForm` validates the webhook and turns a pasted channel link into an ID. A "Send test message" admin button posts via the webhook. The game submission form/view only offer and attempt sharing when a webhook exists.
+**Architecture:** A small `discord_bot/client.py` sends messages as the bot via Discord's REST API and turns failures into organizer-readable `DiscordPostError`s. Webhooks (`Event.discord_webhook_urls`, `discord-webhook` package) are removed. An `EventAdminForm` turns a pasted channel link into the ID. The admin gets a test button; the submission form/view only share when a channel is set.
 
-**Tech Stack:** Django, django-crispy-forms, `discord-webhook` package, Bootstrap 5 JS.
+**Tech Stack:** Django, `requests`, django-crispy-forms, Bootstrap 5 JS, Cloud Run + Secret Manager.
 
 **Spec:** `docs/superpowers/specs/2026-12-16-discord-admin-setup-design.md`
 
 ## Global Constraints
 
-- Only the "study" (shared games) webhook. No other webhook kinds.
-- Existing `discord_webhook_urls["study"]` values must survive the migration.
-- All Discord posts go through `require_external_writes(...)` (`helpers/external_writes.py`).
-- Run tests: `DJANGO_SECRET_KEY=local-dev-only uv run python manage.py test` (never with `agent_settings`).
-- Webhook pattern: `^https://(?:(?:canary|ptb)\.)?discord(?:app)?\.com/api/webhooks/\d+/[\w-]+/?$`
+- Discord API base: `https://discord.com/api/v10`; header `Authorization: Bot {token}`; `timeout=10`.
+- Every post: `allowed_mentions: {"parse": []}`.
+- All posts go through `require_external_writes(...)` (`helpers/external_writes.py`) before any network call.
+- The token is read from `settings.DISCORD_BOT_TOKEN` (env `DISCORD_BOT_TOKEN`, default `""`) and never appears in logs or messages.
 - Channel link pattern: `^https://(?:(?:canary|ptb)\.)?discord(?:app)?\.com/channels/(?:\d+|@me)/(\d+)(?:/\d+)?/?$`
+- Run tests: `DJANGO_SECRET_KEY=local-dev-only uv run python manage.py test` (never with `agent_settings`).
 
 ## Review Focus
 
-1. Pasted values with surrounding whitespace (common when copying) → accepted after stripping. Test in Task 2.
-2. Existing event whose JSON has no `"study"` key, is `null`, or is `{}` → migration leaves the new field blank, no crash. Test in Task 1.
-3. Channel link to a specific message (`…/channels/<server>/<channel>/<message>`) → stores the channel ID, not the message ID. Test in Task 2.
-4. Discord rejects the post (bad/deleted webhook) after the Lichess upload succeeded → user is redirected with a warning, the game counts as added. Test in Task 4.
-5. Event with no webhook → submission page JS still runs (no null `addEventListener`). Covered by the guard in Task 4; checked manually in Task 5.
+1. Pasted channel value with surrounding whitespace → accepted after stripping. Test in Task 2.
+2. Channel link to a specific message (`…/channels/<server>/<channel>/<message>`) → stores the channel ID, not the message ID. Test in Task 2.
+3. Bot removed from the server / lacks permission (Discord 403) → organizer sees "can't post in that channel" advice, not a stack trace. Test in Task 1 (client) and Task 3 (button).
+4. Discord rejects the post after the Lichess upload succeeded → redirect with a warning; game counts as added. Test in Task 4.
+5. Event with no channel → submission page JS still runs (no null `addEventListener`). Guard in Task 4; checked manually in Task 5.
 
 ---
 
-### Task 1: Typed webhook field + data migration
+### Task 1: Bot message client; drop webhooks
 
 **Files:**
-- Modify: `events/models.py` (field at line ~110, `publish()` ~179, `share_to_discord` ~508)
-- Create: `events/migrations/0025_event_discord_study_webhook_url.py` (add field, RunPython copy, remove old field — one migration, three operations)
-- Test: `events/tests.py` (new `DiscordWebhookFieldTests`), `helpers/tests.py` (update line ~41 mock usage if it relied on the JSON)
+- Create: `discord_bot/client.py`
+- Modify: `RvaPiecesWebsite/settings.py` (`DISCORD_BOT_TOKEN` next to `DISCORD_PUBLIC_KEY`, line ~177)
+- Modify: `events/models.py` (remove `discord_webhook_urls` field ~110 and its copy in `publish()` ~179; label/help text on `discord_channel_id`; rewrite `LichessStudy.share_to_discord` ~493 to use the client; drop the `discord_webhook` import)
+- Modify: `events/admin.py` fieldset → `("discord_channel_id",)`
+- Create: `events/migrations/0025_remove_event_discord_webhook_urls_and_more.py` (via `makemigrations`)
+- Modify: `pyproject.toml`/`uv.lock` (`uv remove discord-webhook`)
+- Modify: `helpers/tests.py` (~line 30–45: patch target changes from the webhook class to `discord_bot.client.requests.post`)
+- Test: `discord_bot/tests.py` (new `PostToChannelTests`), `events/tests.py` (new `ShareToDiscordTests`)
 
 **Interfaces:**
-- Produces: `Event.discord_study_webhook_url: URLField(blank=True, max_length=300, verbose_name="Discord webhook for shared games", help_text=…)`; `Event.discord_channel_id` gets `verbose_name="Discord channel"` and help text (field type unchanged). `Event.discord_webhook_urls` is removed.
-- Produces: `migrations/0025` exposes module-level `copy_study_webhook(apps, schema_editor)` so it can be tested directly.
+- Produces: `class DiscordPostError(Exception)` — `str(e)` is a sentence fit to show an organizer.
+- Produces: `post_to_channel(channel_id: str, *, content: str | None = None, embeds: list[dict] | None = None) -> None`.
+- Produces: `Event.discord_channel_id` with `verbose_name="Discord channel"`, help text: "Right-click the event's channel in Discord → Copy Link, and paste it here. Shared games are posted there, and the bot's slash commands know this channel is for this event."
+- `LichessStudy.share_to_discord(game, lichess_chapter_id, white_player_discord=None, black_player_discord=None)` — signature unchanged; raises `DiscordPostError` / `ExternalWritesDisabled`.
 
-- [ ] **Step 1: Write failing tests**
+- [ ] **Step 1: Write failing tests** (`@override_settings(DISCORD_BOT_TOKEN="tok")`, external writes enabled the way `helpers/tests.py` does it, `patch("discord_bot.client.requests.post")`):
+  - success (`status_code=200`) → posted once to `https://discord.com/api/v10/channels/222/messages`, headers `{"Authorization": "Bot tok"}`, json has `content`, `embeds`, `allowed_mentions == {"parse": []}`, `timeout=10`.
+  - `DISCORD_BOT_TOKEN=""` → `DiscordPostError` containing "isn't connected to the Discord bot"; `post` not called.
+  - 403 with json `{"code": 50013}` → message contains "permission"; 403 `{"code": 50001}` → same advice; 404 `{"code": 10003}` → contains "Copy Link"; 500 with non-JSON body → contains "500".
+  - `requests.ConnectionError` → `DiscordPostError` containing "couldn't reach Discord".
+  - no error message contains `"tok"`.
+  - external writes disabled → `ExternalWritesDisabled`, `post` not called.
+  - `ShareToDiscordTests`: `study.share_to_discord(game, "c1")` with event channel `"222"` calls `post_to_channel("222", embeds=[embed])` where `embed["url"] == f"{study.study_url}/c1"`, `embed["image"]["url"]` ends with `/c1.gif`, title `"A vs B"` from PGN headers.
+- [ ] **Step 2: Run, expect FAIL** (module missing).
+- [ ] **Step 3: Implement.** Keep today's embed content (description, footer "This game was submitted via rvapieces.org", color `0x9246E3`, ISO timestamp). Remove field + webhook dep, run `uv run python manage.py makemigrations events`.
+- [ ] **Step 4: Run full suite, expect PASS**; `makemigrations --check --dry-run` → "No changes detected".
+- [ ] **Step 5: Commit** — "Post shared games as the Discord bot instead of through webhooks".
 
-```python
-class DiscordWebhookFieldTests(TestCase):
-    URL = "https://discord.com/api/webhooks/123/abc-DEF"
-
-    def test_publish_copies_webhook(self):
-        draft = Event.objects.create(name="Club Night", discord_study_webhook_url=self.URL)
-        self.assertEqual(draft.publish().discord_study_webhook_url, self.URL)
-
-    def test_migration_copies_study_webhook(self):
-        mig = importlib.import_module("events.migrations.0025_event_discord_study_webhook_url")
-        # fake apps: an object whose get_model returns a stand-in exposing the rows below
-        rows = [SimpleNamespace(discord_webhook_urls={"study": f" {self.URL} "}, discord_study_webhook_url="", save=Mock()),
-                SimpleNamespace(discord_webhook_urls={}, discord_study_webhook_url="", save=Mock()),
-                SimpleNamespace(discord_webhook_urls=None, discord_study_webhook_url="", save=Mock()),
-                SimpleNamespace(discord_webhook_urls=[], discord_study_webhook_url="", save=Mock())]
-        # ... call mig.copy_study_webhook(fake_apps, None)
-        self.assertEqual(rows[0].discord_study_webhook_url, self.URL)
-        for r in rows[1:]:
-            self.assertEqual(r.discord_study_webhook_url, "")
-```
-
-(Old migration 0013 defaulted to `list`, so `[]` rows can exist.)
-
-- [ ] **Step 2: Run, expect FAIL** — `uv run python manage.py test events.tests.DiscordWebhookFieldTests` → field/module missing.
-
-- [ ] **Step 3: Implement.** Model field + help text:
-  - webhook: "In Discord: channel settings → Integrations → Webhooks → New Webhook → Copy Webhook URL. Games people share will be posted there."
-  - channel: "Right-click the event's channel in Discord → Copy Link, and paste it here. Lets the bot's slash commands know which event this channel is for."
-  Migration: AddField, `RunPython(copy_study_webhook, migrations.RunPython.noop)` (strip value, only if dict with truthy `"study"`; save with `update_fields`), RemoveField. Update `publish()` and `share_to_discord` to use the new field. Update `events/admin.py` fieldset to `("discord_study_webhook_url", "discord_channel_id")` so the admin still loads.
-
-- [ ] **Step 4: Run full suite, expect PASS** (`makemigrations --check --dry-run` reports no changes).
-
-- [ ] **Step 5: Commit** — "Replace Discord webhook JSON with a plain webhook link field".
-
-### Task 2: Admin form validation and channel-link parsing
+### Task 2: Admin form accepts a channel link
 
 **Files:**
 - Create: `events/admin_forms.py`
 - Modify: `events/admin.py` (`form = EventAdminForm`)
-- Test: `events/tests.py` (new `EventAdminFormTests`)
+- Test: `events/tests.py` (new `ChannelLinkTests`)
 
 **Interfaces:**
-- Consumes: Task 1 field names.
-- Produces: `class EventAdminForm(forms.ModelForm)` with `clean_discord_study_webhook_url() -> str` and `clean_discord_channel_id() -> str | None`; module-level `parse_channel_id(value: str) -> str | None` (returns ID or `None` for blank; raises `ValidationError` otherwise).
+- Produces: `parse_channel_id(value: str | None) -> str | None` (ID, or `None` for blank; raises `ValidationError` otherwise) and `class EventAdminForm(forms.ModelForm)` whose `clean_discord_channel_id` uses it.
 
 - [ ] **Step 1: Write failing tests**
 
 ```python
-class EventAdminFormTests(SimpleTestCase):
+class ChannelLinkTests(SimpleTestCase):
     def test_channel_link_becomes_id(self):
         self.assertEqual(parse_channel_id("https://discord.com/channels/111/222"), "222")
     def test_message_link_gives_channel(self):
         self.assertEqual(parse_channel_id("https://discord.com/channels/111/222/333"), "222")
     def test_bare_id_and_whitespace(self):
         self.assertEqual(parse_channel_id("  222 "), "222")
-    def test_blank_channel_is_none(self):
+    def test_blank_is_none(self):
         self.assertIsNone(parse_channel_id(""))
-    def test_bad_channel_explains(self):
+        self.assertIsNone(parse_channel_id(None))
+    def test_bad_value_explains(self):
         with self.assertRaisesMessage(ValidationError, "Copy Link"):
             parse_channel_id("#general")
 ```
 
-Plus form-level (`TestCase`, bind `EventAdminForm(data={...minimum required Event fields...})`):
-- valid webhook with surrounding spaces → `cleaned_data` is stripped URL;
-- `"https://example.com/hook"` → error on `discord_study_webhook_url` containing "Discord webhook link";
-- blank webhook → valid, `""`.
-
-- [ ] **Step 2: Run, expect FAIL** (import error).
-- [ ] **Step 3: Implement** using the Global Constraints patterns. Error copy: webhook — "That doesn't look like a Discord webhook link. It should start with https://discord.com/api/webhooks/"; channel — "Paste the channel's link (right-click the channel in Discord → Copy Link) or its ID."
+  Plus one `TestCase` binding `EventAdminForm` with minimal valid Event data and a channel link → `form.is_valid()` and `cleaned_data["discord_channel_id"] == "222"`.
+- [ ] **Step 2: Run, expect FAIL.**
+- [ ] **Step 3: Implement.** Error copy: "Paste the channel's link (right-click the channel in Discord → Copy Link) or its ID."
 - [ ] **Step 4: Run, expect PASS.**
-- [ ] **Step 5: Commit** — "Validate the Discord webhook and accept channel links in the event admin".
+- [ ] **Step 5: Commit** — "Accept a pasted Discord channel link in the event admin".
 
-### Task 3: "Send test message" admin button
+### Task 3: "Send test Discord message" admin button
 
 **Files:**
-- Modify: `events/models.py` (new `Event.send_discord_test_message(self) -> None`)
-- Modify: `events/admin.py` (`changeform_view` sets `extra_context["show_test_discord"] = bool(obj and obj.discord_study_webhook_url)`; `response_change` handles `"_test_discord"`)
+- Modify: `events/models.py` (`Event.send_discord_test_message(self) -> None`)
+- Modify: `events/admin.py` (`changeform_view`: `extra_context["show_test_discord"] = bool(obj and obj.discord_channel_id)`; `response_change` handles `"_test_discord"`)
 - Modify: `templates/admin/events/submit_line.html` (input `name="_test_discord"`, value "Send test Discord message", after Archive)
 - Test: `events/tests.py` (new `DiscordTestMessageTests`)
 
 **Interfaces:**
-- Consumes: `Event.discord_study_webhook_url`.
-- Produces: `Event.send_discord_test_message()` — calls `require_external_writes("Sending a Discord test message")`, posts `DiscordWebhook(url=..., content=f"✅ Test from rvapieces.org: shared games for {self.name} will appear here.").execute()`, raises `RuntimeError` with Discord's status if the response is not 2xx.
+- Consumes: `post_to_channel`, `DiscordPostError` (Task 1).
+- Produces: `Event.send_discord_test_message()` → `post_to_channel(self.discord_channel_id, content=f"✅ Test from rvapieces.org: games shared for {self.name} will be posted here.")`.
 
-- [ ] **Step 1: Write failing tests** (log in a superuser, POST to `reverse("admin:events_event_change", args=[draft.pk])` with the draft's form data plus `_test_discord=1`, patch `events.models.DiscordWebhook`, `override_settings` to enable external writes the same way `helpers/tests.py` does):
-  - success → webhook constructed with the event's URL, `execute` called once, redirect back to the change page, message contains "Test message sent".
-  - `execute` returns a response with `status_code=404` → message contains "Discord didn't accept" and the page still redirects (no 500).
-  - external writes disabled → warning message with the `ExternalWritesDisabled` text, webhook not constructed.
-  - change page for an event without a webhook doesn't contain `name="_test_discord"`; with one, it does.
+- [ ] **Step 1: Write failing tests** (superuser logged in; POST the draft's change form data plus `_test_discord=1` to `reverse("admin:events_event_change", args=[pk])`; patch `events.models.post_to_channel`):
+  - success → called with the event's channel ID, redirect to the same change page, message contains "Test message sent".
+  - `DiscordPostError("The bot doesn't have permission…")` → redirect (no 500), error message contains that text.
+  - `ExternalWritesDisabled` → warning message with its text.
+  - change page without a channel lacks `name="_test_discord"`; with one, has it.
 - [ ] **Step 2: Run, expect FAIL.**
-- [ ] **Step 3: Implement.** In `response_change`, catch `ExternalWritesDisabled` → `messages.WARNING`; other exceptions → `logger.exception` + `messages.ERROR` "Discord didn't accept the test message ({e}). Check the webhook link."; always `redirect(request.path)`.
+- [ ] **Step 3: Implement.** `response_change`: `DiscordPostError` → `messages.ERROR` with `str(e)`; `ExternalWritesDisabled` → `messages.WARNING`; always `redirect(request.path)`.
 - [ ] **Step 4: Run, expect PASS.**
 - [ ] **Step 5: Commit** — "Add a Send test Discord message button to the event admin".
 
-### Task 4: Submission page only shares when a webhook exists
+### Task 4: Submission page only shares when a channel is set
 
 **Files:**
-- Modify: `events/forms.py` (`LichessStudyGameSubmissionForm.__init__` stores `self.event`; layout uses the accordion only if `event.discord_study_webhook_url`, else plain `Field("discord_game_orientation")`)
+- Modify: `events/forms.py` (`LichessStudyGameSubmissionForm.__init__` ~215: layout uses the accordion only if `event.discord_channel_id`, else plain `Field("discord_game_orientation")`)
 - Modify: `events/views.py` (share block ~295)
 - Modify: `static/js/game-input-logic.js` (lines 346–356: look up the accordion once; attach listeners only if it exists)
 - Test: `events/tests.py` (extend `UploadGameErrorTests`)
 
 **Interfaces:**
-- Consumes: `Event.discord_study_webhook_url`, `LichessStudy.share_to_discord(...)` (unchanged signature).
+- Consumes: `LichessStudy.share_to_discord` and `DiscordPostError` (Task 1).
 
-- [ ] **Step 1: Write failing tests** (patch `LichessStudy.add_chapters` to return `[{"id": "c1"}]`):
-  - no webhook, `share_to_discord="True"` posted → `share_to_discord` not called, redirect to event page with success message.
-  - no webhook → GET of upload page doesn't contain `share-to-discord-accordion` but does contain `discord_game_orientation`.
-  - webhook set → GET contains `share-to-discord-accordion`.
-  - webhook set, `share_to_discord` raises `requests.RequestException("boom")` → redirect (302), messages include "added to Lichess" success and a warning containing "sharing to Discord failed".
+- [ ] **Step 1: Write failing tests** (patch `LichessStudy.add_chapters` → `[{"id": "c1"}]`):
+  - no channel, `share_to_discord="True"` → `share_to_discord` not called; redirect with success message.
+  - no channel → upload page lacks `share-to-discord-accordion`, contains `discord_game_orientation`.
+  - channel set → page contains `share-to-discord-accordion`.
+  - channel set, `share_to_discord` raises `DiscordPostError("x")` → 302; messages include the Lichess success and a warning containing "sharing to Discord failed".
 - [ ] **Step 2: Run, expect FAIL.**
-- [ ] **Step 3: Implement.** View: share only `if share_to_discord and study.event.discord_study_webhook_url`; wrap the loop in `try/except Exception` → `logger.exception` + `messages.warning(request, "Your game was added to Lichess, but sharing to Discord failed. An organizer can check the event's Discord webhook.")`. JS guard: `const discordAccordion = document.getElementById('share-to-discord-accordion'); if (discordAccordion) { …existing two listeners… }`.
+- [ ] **Step 3: Implement.** View: share only `if share_to_discord and study.event.discord_channel_id`; catch `(DiscordPostError, ExternalWritesDisabled)` → `logger.warning` + `messages.warning(request, "Your game was added to Lichess, but sharing to Discord failed. An organizer can use the event's \"Send test Discord message\" button to see why.")`.
 - [ ] **Step 4: Run full suite, expect PASS.**
-- [ ] **Step 5: Commit** — "Only offer Share to Discord when the event has a webhook".
+- [ ] **Step 5: Commit** — "Only offer Share to Discord when the event has a channel".
 
-### Task 5: Check it in the running app
+### Task 5: Deploy config, docs, and a check in the running app
 
-- [ ] Use the `run-rvapieces` skill: start the site, log into admin, open a draft event.
-- [ ] Paste a channel link → saved value is the channel ID; paste `https://example.com` as webhook → friendly error shown; help text visible.
-- [ ] With a webhook set, "Send test Discord message" shows (external writes are off locally, so expect the warning message, not a crash).
-- [ ] Open the event's game upload page with and without a webhook: no JS console errors, board still works, orientation selectable.
-- [ ] Screenshot the Discord admin section for the PR.
+**Files:**
+- Modify: `deploy/env/prod.yaml` (add `secrets:` → `DISCORD_BOT_TOKEN: "DISCORD_BOT_TOKEN:latest"`, with a comment that dev doesn't need it because external writes are off there)
+- Modify: `README.md` Discord section: the token's Secret Manager name, the Secret Accessor grant, the bot's needed permissions (Send Messages, Embed Links), and that organizers just paste the channel link.
+
+- [ ] **Step 1:** Edit both files; confirm the merge renders: `yq eval-all '. as $f ireduce ({}; . * $f)' deploy/env/common.yaml deploy/env/prod.yaml | yq '.secrets'` lists `DISCORD_BOT_TOKEN` alongside the existing ones (skip if `yq` isn't installed and say so).
+- [ ] **Step 2:** Use the `run-rvapieces` skill: start the site, log into admin, open a draft event. Paste a channel link → saved value is the ID; paste `#general` → friendly error; help text visible; test button appears (expect the external-writes warning locally, not a crash).
+- [ ] **Step 3:** Open the event's game upload page with and without a channel: no JS console errors, board works, orientation selectable. Screenshot the admin Discord section.
+- [ ] **Step 4: Commit** — "Give production the Discord bot token and document the setup".
