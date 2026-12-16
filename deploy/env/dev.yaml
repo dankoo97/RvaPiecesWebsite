@@ -12,7 +12,7 @@ env:
   SITE_URL: "https://dev---rva-pieces-website-7er2of6acq-uk.a.run.app"
   # Public key of the *test* Discord application, so dev never answers the club's server.
   # Not a secret. Empty turns the bot off: every interaction is rejected.
-  DISCORD_PUBLIC_KEY: ""
+  DISCORD_PUBLIC_KEY: "010f04d21cd04e9051959ed22b2cd6f5a7f9f95a9ddd52ccada9e94b860ed6aa"
 # To give dev its own credentials later, override them here, e.g.:
 # secrets:
 #   LICHESS_API_TOKEN: "LICHESS_API_TOKEN_DEV:latest"
