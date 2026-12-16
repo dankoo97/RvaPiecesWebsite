@@ -130,11 +130,18 @@ Nothing has to stay running besides the site itself.
   really come from Discord) and `SITE_URL` (where links point) are set per environment in
   `deploy/env/prod.yaml` and `dev.yaml`. Dev uses a separate test application. An empty
   public key turns the bot off.
+- **Bot token (prod only):** `DISCORD_BOT_TOKEN` lets the site post as the bot. It comes from the
+  Secret Manager secret `DISCORD_BOT_TOKEN` (add it as described above, including the Secret
+  Accessor grant, *before* deploying, or the deploy fails). Dev doesn't need it: external writes
+  are off there.
+- **Shared games:** an organizer pastes the event channel's link (right-click → Copy Link) into the
+  event's *Discord channel* field. The bot posts shared games there, so it needs *Send Messages*
+  and *Embed Links* in that channel. The *Send test Discord message* button on the event's admin
+  page checks this.
 - **Endpoint:** in the Discord Developer Portal, set the application's *Interactions Endpoint URL*
   to `<site>/discord/interactions/`. Discord checks the URL when you save it, so deploy first.
 - **Registering commands:** run this from your machine after changing `COMMANDS` in
-  `discord_bot/commands.py`, once per application. The bot token is only needed here and isn't
-  stored on the site:
+  `discord_bot/commands.py`, once per application:
 
   ```
   DISCORD_APPLICATION_ID=... DISCORD_BOT_TOKEN=... uv run python manage.py register_discord_commands
