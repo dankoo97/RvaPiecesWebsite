@@ -7,10 +7,12 @@
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <meta http-equiv="X-UA-Compatible" content="ie=edge">
-            <meta name="description"
-                  content="RVA Pieces is an organization that exists to foster a thriving environment and active community for casual and competitive chess in our city, as well as provide access to stellar chess education for everyone, regardless of age or skill level.">
+            {% block meta %}
+                <meta name="description"
+                      content="RVA Pieces is an organization that exists to foster a thriving environment and active community for casual and competitive chess in our city, as well as provide access to stellar chess education for everyone, regardless of age or skill level.">
+                <title>RVA Pieces</title>
+            {% endblock meta %}
             <meta name="keywords" content="chess, RVA, Richmond, Virginia">
-            <title>RVA Pieces</title>
             {% bootstrap_css %}
             <link rel="stylesheet"
                   href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css">

@@ -1,4 +1,5 @@
 import datetime
+import re
 from unittest.mock import Mock, patch
 
 import requests
@@ -1152,3 +1153,69 @@ class UpcomingTests(TestCase):
         Event.objects.create(name="Draft Open", is_promoted=True)
         in_week = [item.event for item in upcoming() if item.event]
         self.assertEqual(featured(exclude=in_week), [])
+
+
+@override_settings(SITE_URL="https://example.org")
+class SchedulePreviewTests(TestCase):
+    """The schedule page's link preview (Open Graph tags) lists the coming week."""
+
+    def setUp(self):
+        self.club_night = Event.objects.create(
+            name="Club Night",
+            is_published=True,
+            calendar=weekly_calendar(
+                "Tue/Thu",
+                "2026-11-03T23:00:00+00:00",
+                "2026-11-04T02:00:00+00:00",
+                ["TU", "TH"],
+            ),
+        )
+        patcher = patch("django.utils.timezone.now", return_value=utc(2026, 11, 20, 12))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def get(self, url):
+        cache.clear()  # pages are cached until midnight
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        return response.content.decode()
+
+    def test_schedule_has_preview_tags(self):
+        html = self.get(reverse("schedule"))
+        self.assertIn('<meta property="og:title" content="RVA Pieces schedule">', html)
+        self.assertIn(
+            '<meta property="og:url" content="https://example.org/events/schedule/">',
+            html,
+        )
+        self.assertIn("Tue Nov 24 · 6:00 PM · Club Night", html)
+        self.assertIn("Thu Nov 26 · No event (Thanksgiving)", html)
+        self.assertIn('<meta property="og:image" content="https://example.org/', html)
+        self.assertIn("<title>RVA Pieces schedule</title>", html)
+
+    def test_featured_line(self):
+        Event.objects.create(
+            name="Winter Open",
+            is_published=True,
+            is_promoted=True,
+            calendar=one_off_calendar(
+                "Winter Open", "2027-01-16T15:00:00+00:00", "2027-01-16T22:00:00+00:00"
+            ),
+        )
+        Event.objects.create(name="Simul", is_published=True, is_promoted=True)
+        self.assertIn(
+            "Featured: Winter Open (Sat Jan 16), Simul", self.get(reverse("schedule"))
+        )
+
+    def test_names_are_escaped(self):
+        self.club_night.name = 'Knights & "Rooks"'
+        self.club_night.save()
+        html = self.get(reverse("schedule"))
+        # The whole description must stay inside the attribute's quotes
+        match = re.search(r'<meta property="og:description" content="([^"]*)">', html)
+        self.assertIsNotNone(match, "no og:description tag")
+        self.assertIn("Knights &amp; &quot;Rooks&quot;", match.group(1))
+
+    def test_other_pages_unchanged(self):
+        html = self.get("/")
+        self.assertIn("<title>RVA Pieces</title>", html)
+        self.assertNotIn("og:title", html)

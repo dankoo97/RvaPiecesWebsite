@@ -6,7 +6,6 @@ https://discord.com/developers/docs/interactions/receiving-and-responding
 
 import datetime
 
-from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -21,6 +20,7 @@ from events.upcoming import (
     next_meeting,
     upcoming,
 )
+from helpers.urls import absolute_url as site_url
 
 # Registered with Discord by `manage.py register_discord_commands`. Rerun it after changing these.
 COMMANDS = [
@@ -56,13 +56,6 @@ NOTHING_SCHEDULED = f"Nothing scheduled in the next {WINDOW_DAYS} days."
 SOMETHING_WENT_WRONG = "Something went wrong on my end. Try /schedule in the meantime."
 
 EMBED_COLOR = 0x1F4E79
-
-
-def site_url(path_or_url: str) -> str:
-    """An absolute link to `path_or_url` on this deployment; absolute URLs pass through."""
-    if path_or_url.startswith(("http://", "https://")):
-        return path_or_url
-    return settings.SITE_URL + path_or_url
 
 
 def _format_meeting(when: datetime.datetime) -> str:
