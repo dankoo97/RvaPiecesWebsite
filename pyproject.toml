@@ -19,7 +19,6 @@ dependencies = [
     "chess",
     "crispy-bootstrap5",
     "django-crispy-forms",
-    "discord-webhook",
     "pre-commit",
     "berserk",
     "pynacl>=1.6.2",

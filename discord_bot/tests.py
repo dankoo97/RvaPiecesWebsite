@@ -347,3 +347,108 @@ class RegisterCommandTests(TestCase):
         put.return_value = Mock(status_code=401, text="401: Unauthorized")
         with patch.dict(os.environ, DISCORD_ENV), self.assertRaises(CommandError):
             call_command("register_discord_commands")
+
+
+def discord_response(status_code, body=None):
+    response = Mock(
+        status_code=status_code, text="" if body is None else json.dumps(body)
+    )
+    if body is None:
+        response.json.side_effect = ValueError("no json")
+    else:
+        response.json.return_value = body
+    return response
+
+
+@override_settings(DISCORD_BOT_TOKEN="tok", EXTERNAL_WRITES_ENABLED=True)
+@patch("discord_bot.client.requests.post")
+class PostToChannelTests(TestCase):
+    def send(self, **kwargs):
+        from discord_bot.client import post_to_channel
+
+        post_to_channel("222", **kwargs)
+
+    def error_for(self, post, response):
+        from discord_bot.client import DiscordPostError
+
+        post.return_value = response
+        with self.assertRaises(DiscordPostError) as caught:
+            self.send(content="hi")
+        self.assertNotIn("tok", str(caught.exception))
+        return str(caught.exception)
+
+    def test_posts_as_the_bot(self, post):
+        post.return_value = discord_response(200, {"id": "1"})
+        self.send(content="hi", embeds=[{"title": "t"}])
+        post.assert_called_once_with(
+            "https://discord.com/api/v10/channels/222/messages",
+            headers={"Authorization": "Bot tok"},
+            json={
+                "content": "hi",
+                "embeds": [{"title": "t"}],
+                "allowed_mentions": {"parse": []},
+            },
+            timeout=10,
+        )
+
+    @override_settings(DISCORD_BOT_TOKEN="")
+    def test_missing_token(self, post):
+        from discord_bot.client import DiscordPostError
+
+        with self.assertRaisesMessage(
+            DiscordPostError, "isn't connected to the Discord bot"
+        ):
+            self.send(content="hi")
+        post.assert_not_called()
+
+    def test_missing_permission(self, post):
+        for code in (50013, 50001):
+            self.assertIn(
+                "permission",
+                self.error_for(post, discord_response(403, {"code": code})),
+            )
+
+    def test_unknown_channel(self, post):
+        self.assertIn(
+            "Copy Link", self.error_for(post, discord_response(404, {"code": 10003}))
+        )
+
+    def test_other_error_shows_status(self, post):
+        self.assertIn("500", self.error_for(post, discord_response(500)))
+
+    def test_network_error(self, post):
+        import requests
+
+        from discord_bot.client import DiscordPostError
+
+        post.side_effect = requests.ConnectionError("down")
+        with self.assertRaisesMessage(DiscordPostError, "couldn't reach Discord"):
+            self.send(content="hi")
+
+    @override_settings(EXTERNAL_WRITES_ENABLED=False)
+    def test_external_writes_off(self, post):
+        from helpers.external_writes import ExternalWritesDisabled
+
+        with self.assertRaises(ExternalWritesDisabled):
+            self.send(content="hi")
+        post.assert_not_called()
+
+
+@override_settings(DISCORD_BOT_TOKEN="tok\n", EXTERNAL_WRITES_ENABLED=True)
+@patch("discord_bot.client.requests.post")
+class PostToChannelReviewFixTests(TestCase):
+    def test_token_whitespace_is_stripped(self, post):
+        from discord_bot.client import post_to_channel
+
+        post.return_value = discord_response(200, {"id": "1"})
+        post_to_channel("222", content="hi")
+        self.assertEqual(post.call_args.kwargs["headers"], {"Authorization": "Bot tok"})
+
+    def test_unauthorized_points_at_the_token(self, post):
+        from discord_bot.client import DiscordPostError, post_to_channel
+
+        post.return_value = discord_response(
+            401, {"message": "401: Unauthorized", "code": 0}
+        )
+        with self.assertRaisesMessage(DiscordPostError, "bot token"):
+            post_to_channel("222", content="hi")

@@ -33,7 +33,7 @@ class ExternalWritesTests(SimpleTestCase):
         study = LichessStudy(study_id="abc12345")
         with (
             mock.patch("events.models.berserk.Client") as client,
-            mock.patch("events.models.DiscordWebhook") as webhook,
+            mock.patch("discord_bot.client.requests.post") as webhook,
         ):
             with self.assertRaises(ExternalWritesDisabled):
                 study.add_chapters("1. e4 e5")

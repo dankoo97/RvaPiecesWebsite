@@ -1326,3 +1326,239 @@ class EventPreviewTests(TestCase):
         )
         cache.clear()
         self.assertEqual(self.client.get(draft.get_absolute_url()).status_code, 404)
+
+
+@override_settings(EXTERNAL_WRITES_ENABLED=True)
+class ShareToDiscordTests(TestCase):
+    def test_posts_game_card_to_event_channel(self):
+        import chess.pgn
+        from io import StringIO
+
+        event = Event.objects.create(name="Club Night", discord_channel_id="222")
+        study = LichessStudy.objects.create(study_id="study1", name="S", event=event)
+        game = chess.pgn.read_game(StringIO('[White "A"]\n[Black "B"]\n\n1. e4 *'))
+
+        with patch("events.models.post_to_channel") as post:
+            study.share_to_discord(game, "c1")
+
+        post.assert_called_once()
+        self.assertEqual(post.call_args.args, ("222",))
+        (embed,) = post.call_args.kwargs["embeds"]
+        self.assertEqual(embed["url"], f"{study.study_url}/c1")
+        self.assertTrue(embed["image"]["url"].endswith("/c1.gif"))
+        self.assertEqual(embed["title"], "A vs B")
+
+
+class ChannelLinkTests(TestCase):
+    def test_channel_link_becomes_id(self):
+        from .admin_forms import parse_channel_id
+
+        self.assertEqual(
+            parse_channel_id("https://discord.com/channels/111/222"), "222"
+        )
+
+    def test_message_link_gives_channel(self):
+        from .admin_forms import parse_channel_id
+
+        self.assertEqual(
+            parse_channel_id("https://discord.com/channels/111/222/333"), "222"
+        )
+
+    def test_bare_id_and_whitespace(self):
+        from .admin_forms import parse_channel_id
+
+        self.assertEqual(parse_channel_id("  222 "), "222")
+
+    def test_blank_is_none(self):
+        from .admin_forms import parse_channel_id
+
+        self.assertIsNone(parse_channel_id(""))
+        self.assertIsNone(parse_channel_id(None))
+
+    def test_bad_value_explains(self):
+        from django.core.exceptions import ValidationError
+
+        from .admin_forms import parse_channel_id
+
+        with self.assertRaisesMessage(ValidationError, "Copy Link"):
+            parse_channel_id("#general")
+
+    def test_admin_form_stores_channel_id(self):
+        from .admin_forms import EventAdminForm
+
+        form = EventAdminForm(
+            data={
+                "name": "Club Night",
+                "slug": "club-night",
+                "short_description": "x",
+                "long_description": "x",
+                "discord_channel_id": " https://discord.com/channels/111/222 ",
+                "chessnut_events": '{"events": []}',
+                "chessnut_handler": "{}",
+            }
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["discord_channel_id"], "222")
+
+
+@override_settings(EXTERNAL_WRITES_ENABLED=True)
+class DiscordTestMessageTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_superuser("boss", password="pw")
+        self.client.force_login(self.user)
+        self.event = Event.objects.create(
+            name="Club Night",
+            short_description="x",
+            long_description="x",
+            discord_channel_id="222",
+        )
+        self.url = reverse("admin:events_event_change", args=[self.event.pk])
+
+    def press_test_button(self):
+        return self.client.post(
+            self.url,
+            {
+                "name": "Club Night",
+                "short_description": "x",
+                "long_description": "x",
+                "discord_channel_id": "222",
+                "chessnut_events": '{"events": []}',
+                "chessnut_handler": '{"enabled": false}',
+                "_test_discord": "1",
+            },
+            follow=True,
+        )
+
+    def messages(self, response):
+        return [str(m) for m in response.context["messages"]]
+
+    def test_success(self):
+        with patch("events.models.post_to_channel") as post:
+            response = self.press_test_button()
+        post.assert_called_once()
+        self.assertEqual(post.call_args.args, ("222",))
+        self.assertEqual(response.redirect_chain[-1][0], self.url)
+        self.assertTrue(any("Test message sent" in m for m in self.messages(response)))
+
+    def test_discord_refuses(self):
+        from discord_bot.client import DiscordPostError
+
+        with patch(
+            "events.models.post_to_channel",
+            side_effect=DiscordPostError("The bot doesn't have permission here."),
+        ):
+            response = self.press_test_button()
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("The bot doesn't have permission here.", self.messages(response))
+
+    @override_settings(EXTERNAL_WRITES_ENABLED=False)
+    def test_external_writes_off(self):
+        with patch("discord_bot.client.requests.post") as post:
+            response = self.press_test_button()
+        post.assert_not_called()
+        self.assertTrue(any("turned off" in m for m in self.messages(response)))
+
+    def test_button_only_with_a_channel(self):
+        self.assertContains(self.client.get(self.url), 'name="_test_discord"')
+        self.event.discord_channel_id = ""
+        self.event.save()
+        self.assertNotContains(self.client.get(self.url), 'name="_test_discord"')
+
+
+@override_settings(EXTERNAL_WRITES_ENABLED=True)
+class ShareOnlyWithChannelTests(TestCase):
+    PGN = UploadGameErrorTests.PGN
+
+    def setUp(self):
+        cache.clear()
+        self.event = Event.objects.create(**test_events["test1"]).publish()
+        self.study = LichessStudy.objects.create(
+            study_id="study1", name="Study", event=self.event
+        )
+        self.url = reverse("upload_game", kwargs={"slug": self.event.slug})
+
+    def set_channel(self, channel_id):
+        self.event.discord_channel_id = channel_id
+        self.event.save()
+
+    def submit(self, **patches):
+        with (
+            patch.object(LichessStudy, "add_chapters", return_value=[{"id": "c1"}]),
+            patch.object(LichessStudy, "share_to_discord", **patches) as share,
+        ):
+            response = self.client.post(
+                self.url,
+                {
+                    "study": self.study.study_id,
+                    "pgn": self.PGN,
+                    "discord_game_orientation": "white",
+                    "share_to_discord": "True",
+                },
+                follow=True,
+            )
+        return response, share
+
+    def test_no_channel_skips_sharing(self):
+        response, share = self.submit()
+        share.assert_not_called()
+        self.assertContains(response, "Game added successfully")
+
+    def test_no_channel_hides_discord_section(self):
+        response = self.client.get(self.url)
+        self.assertNotContains(response, "share-to-discord-accordion")
+        self.assertContains(response, "discord_game_orientation")
+
+    def test_channel_shows_discord_section(self):
+        self.set_channel("222")
+        self.assertContains(self.client.get(self.url), "share-to-discord-accordion")
+
+    def test_discord_failure_is_a_warning(self):
+        from discord_bot.client import DiscordPostError
+
+        self.set_channel("222")
+        response, share = self.submit(side_effect=DiscordPostError("x"))
+        share.assert_called_once()
+        self.assertEqual(response.redirect_chain[0][1], 302)
+        texts = [str(m) for m in response.context["messages"]]
+        self.assertTrue(any("Game added successfully" in t for t in texts))
+        self.assertTrue(any("sharing to Discord failed" in t for t in texts))
+
+
+@override_settings(EXTERNAL_WRITES_ENABLED=True)
+class DiscordTestMessageReviewFixTests(DiscordTestMessageTests):
+    def press(self, channel):
+        return self.client.post(
+            self.url,
+            {
+                "name": "Club Night",
+                "short_description": "x",
+                "long_description": "x",
+                "discord_channel_id": channel,
+                "chessnut_events": '{"events": []}',
+                "chessnut_handler": '{"enabled": false}',
+                "_test_discord": "1",
+            },
+            follow=True,
+        )
+
+    def test_cleared_channel_skips_discord(self):
+        with patch("events.models.post_to_channel") as post:
+            response = self.press("")
+        post.assert_not_called()
+        self.assertTrue(
+            any("No Discord channel is set" in m for m in self.messages(response))
+        )
+
+    def test_draft_reminds_to_publish(self):
+        with patch("events.models.post_to_channel"):
+            response = self.press("222")
+        self.assertTrue(any("publish" in m.lower() for m in self.messages(response)))
+
+    def test_published_event_has_no_publish_reminder(self):
+        live = self.event.publish()
+        url = reverse("admin:events_event_change", args=[live.pk])
+        with patch("events.models.post_to_channel"):
+            response = self.client.post(url, {"_test_discord": "1"}, follow=True)
+        texts = self.messages(response)
+        self.assertTrue(any("Test message sent" in m for m in texts), texts)
+        self.assertFalse(any("publish" in m.lower() for m in texts), texts)

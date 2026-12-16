@@ -34,6 +34,7 @@ from events.upcoming import (
     next_meeting,
     upcoming,
 )
+from discord_bot.client import DiscordPostError
 from helpers.external_writes import ExternalWritesDisabled
 from helpers.urls import absolute_url
 
@@ -292,17 +293,30 @@ class UploadGameView(SingleObjectMixin, generic.FormView):
                     self.get_context_data(form=form), status=502
                 )
             else:
-                if share_to_discord:
-                    for chapter in chapters:
-                        study.share_to_discord(
-                            game,
-                            chapter["id"],
-                            white_player_discord,
-                            black_player_discord,
-                        )
                 messages.success(
                     request, f"Game added successfully to study! {study.study_url}"
                 )
+                if share_to_discord and study.event.discord_channel_id:
+                    try:
+                        for chapter in chapters:
+                            study.share_to_discord(
+                                game,
+                                chapter["id"],
+                                white_player_discord,
+                                black_player_discord,
+                            )
+                    except (DiscordPostError, ExternalWritesDisabled) as e:
+                        logger.warning(
+                            "Sharing to Discord failed for study %s: %s",
+                            study.study_id,
+                            e,
+                        )
+                        messages.warning(
+                            request,
+                            "Your game was added to Lichess, but sharing to Discord failed. "
+                            'An organizer can use the event\'s "Send test Discord message" '
+                            "button to see why.",
+                        )
                 return redirect(reverse("event", kwargs={"slug": study.event.slug}))
         # The PGN is a hidden field, so its errors wouldn't show next to it; list every error in the message.
         problems = "; ".join(

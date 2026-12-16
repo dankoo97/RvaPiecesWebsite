@@ -344,6 +344,9 @@ class LichessStudyGameSubmissionForm(forms.Form):
             css_class="accordion",
             css_id="share-to-discord-accordion",
         )
+        if not event.discord_channel_id:
+            # Nowhere to share to: keep only the orientation choice, which Lichess also uses.
+            share_to_discord_accordion = Field("discord_game_orientation")
 
         # noinspection PyTypeChecker
         board_settings_modal = Div(
