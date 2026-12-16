@@ -189,6 +189,22 @@ class CommandTests(TestCase):
             self.schedule_card()["description"],
         )
 
+    def test_schedule_card_fits_discords_limit(self):
+        # Discord rejects an embed description over 4096 characters ("interaction failed")
+        for i in range(30):
+            Announcement.objects.create(
+                content=f"Announcement {i} " + "x" * 180,
+                expires=NOW + datetime.timedelta(days=1),
+            )
+        description = self.schedule_card()["description"]
+        self.assertLessEqual(len(description), 4096)
+        self.assertIn("…and more on the full schedule", description)
+        self.assertTrue(
+            description.endswith(
+                "[Full schedule](https://example.org/events/schedule/)"
+            )
+        )
+
     def test_schedule_card_empty(self):
         Event.objects.all().delete()
         with patch(

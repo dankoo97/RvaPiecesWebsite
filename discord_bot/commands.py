@@ -46,6 +46,8 @@ CHANNEL_MESSAGE = 4
 AUTOCOMPLETE_RESULT = 8
 EPHEMERAL = 64  # only the person who ran the command sees the reply
 MAX_CHOICES = 25  # Discord's limit for autocomplete suggestions
+MAX_DESCRIPTION = 4096  # Discord's limit for an embed description
+TRIMMED = "…and more on the full schedule"
 
 NOT_FOUND = "I couldn't find that event. Try /schedule to see everything coming up."
 WHICH_EVENT = (
@@ -145,14 +147,26 @@ def schedule_embed() -> dict:
                 + [describe_featured(item, link=event_link) for item in featured_items]
             )
         )
-    parts.append(f"[Full schedule]({schedule_link})")
-
     return {
         "title": "Coming up at RVA Pieces",
         "url": schedule_link,
-        "description": "\n\n".join(parts),
+        "description": _fit_description(
+            "\n\n".join(parts), f"[Full schedule]({schedule_link})"
+        ),
         "color": EMBED_COLOR,
     }
+
+
+def _fit_description(body: str, footer: str) -> str:
+    """`body` then `footer`, cutting whole lines from the end of `body` to stay within
+    Discord's description limit (over it, Discord fails the whole reply)."""
+    full = f"{body}\n\n{footer}"
+    if len(full) <= MAX_DESCRIPTION:
+        return full
+    cut_off = f"\n{TRIMMED}\n\n{footer}"
+    kept = body[: MAX_DESCRIPTION - len(cut_off)]
+    kept = kept[: kept.rfind("\n")] if "\n" in kept else kept
+    return kept.rstrip() + cut_off
 
 
 def handle_command(interaction: dict) -> dict:
