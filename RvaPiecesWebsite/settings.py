@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "home.apps.HomeConfig",
     "userprofile.apps.UserprofileConfig",
     "events.apps.EventsConfig",
+    "discord_bot.apps.DiscordBotConfig",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -167,6 +168,13 @@ EXTERNAL_WRITES_ENABLED = os.environ.get("EXTERNAL_WRITES_ENABLED", "True").lowe
     "true",
     "yes",
 )
+
+# Where this deployment is reached, used to build absolute links (e.g. in Discord replies).
+SITE_URL = os.environ.get("SITE_URL", "http://127.0.0.1:8000").rstrip("/")
+
+# The Discord application's public key, used to check that interactions really come from
+# Discord. Empty means the bot is off: every interaction is rejected.
+DISCORD_PUBLIC_KEY = os.environ.get("DISCORD_PUBLIC_KEY", "")
 
 GS_BUCKET_NAME = os.environ.get("GS_BUCKET_NAME")
 # Prefix for collected static files inside the bucket. The dev deployment sets this so its

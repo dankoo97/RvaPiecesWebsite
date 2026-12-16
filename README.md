@@ -120,3 +120,22 @@ To download the latest database:
 2. Open the `rva-pieces-website_media` bucket
 3. Find and download `db.sqlite3`
 4. Replace your local database with the downloaded one
+
+### Discord bot
+Members can run `/schedule` and `/event <name>` in Discord to get links to the site. Discord
+sends each command to `/discord/interactions/` (code in `discord_bot/`), and the site replies.
+Nothing has to stay running besides the site itself.
+
+- **Settings:** `DISCORD_PUBLIC_KEY` (the application's public key, used to check that requests
+  really come from Discord) and `SITE_URL` (where links point) are set per environment in
+  `deploy/env/prod.yaml` and `dev.yaml`. Dev uses a separate test application. An empty
+  public key turns the bot off.
+- **Endpoint:** in the Discord Developer Portal, set the application's *Interactions Endpoint URL*
+  to `<site>/discord/interactions/`. Discord checks the URL when you save it, so deploy first.
+- **Registering commands:** run this from your machine after changing `COMMANDS` in
+  `discord_bot/commands.py`, once per application. The bot token is only needed here and isn't
+  stored on the site:
+
+  ```
+  DISCORD_APPLICATION_ID=... DISCORD_BOT_TOKEN=... uv run python manage.py register_discord_commands
+  ```

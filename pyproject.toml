@@ -22,6 +22,7 @@ dependencies = [
     "discord-webhook",
     "pre-commit",
     "berserk",
+    "pynacl>=1.6.2",
 ]
 
 [tool.uv.sources]
