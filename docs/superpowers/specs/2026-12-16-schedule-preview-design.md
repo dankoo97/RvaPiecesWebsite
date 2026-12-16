@@ -16,10 +16,14 @@ there in chat, without clicking through to the site. Builds on the Discord bot
   - title "Coming up at RVA Pieces", linking to the full schedule;
   - active announcements at the top;
   - one line per item, e.g. `Tue Dec 22 · 6:00 PM · [Club Night](<event link>)` or
-    `Thu Dec 24 · Closed (Christmas Eve)`;
-  - when the list is empty: "Nothing scheduled in the next 7 days" plus the schedule link.
+    `Thu Dec 24 · No event (Christmas Eve)`;
+  - when the list is empty: "Nothing scheduled in the next 7 days" plus the schedule link;
+  - promoted events in the week are marked ⭐;
+  - a **Featured** section lists every promoted event not already in the week, e.g.
+    `⭐ [Winter Open](<link>) · next Sat Jan 16` (no date if its calendar has none).
 - **Link preview for the schedule page:** pasting the schedule URL anywhere shows the title
-  "RVA Pieces schedule", the same week's list as plain text, and the club logo.
+  "RVA Pieces schedule", the same week's list as plain text, and the club logo, plus a final
+  line `Featured: Winter Open (Sat Jan 16)` (Discord may cut it off in a busy week).
 - The base template gains a block for preview tags. Other pages keep their current title
   and description.
 
@@ -47,6 +51,8 @@ there in chat, without clicking through to the site. Builds on the Discord bot
 ## Decided
 
 - Window: the next 7 days (my call, since the question went unanswered; easy to change).
+- Holidays read "No event (Thanksgiving)", never "Closed": the venue itself isn't closed.
+- Promoted events are featured however far away they are.
 - Built on top of `feat/discord-bot`; the PR waits until #47 is merged.
 
 ## Left to the builder
