@@ -33,7 +33,9 @@ COMMANDS = [
 
 # Response types and flags
 CHANNEL_MESSAGE = 4
+AUTOCOMPLETE_RESULT = 8
 EPHEMERAL = 64  # only the person who ran the command sees the reply
+MAX_CHOICES = 25  # Discord's limit for autocomplete suggestions
 
 NOT_FOUND = "I couldn't find that event. Try /schedule to see everything coming up."
 WHICH_EVENT = (
@@ -145,3 +147,23 @@ def handle_command(interaction: dict) -> dict:
                 return _private(WHICH_EVENT)
         return {"type": CHANNEL_MESSAGE, "data": {"embeds": [event_embed(event)]}}
     return _private(UNKNOWN_COMMAND)
+
+
+def handle_autocomplete(interaction: dict) -> dict:
+    """Published events whose names contain what the member has typed so far."""
+    options = interaction.get("data", {}).get("options", [])
+    typed = next(
+        (str(option.get("value") or "") for option in options if option.get("focused")),
+        "",
+    )
+    events = (
+        Event.objects.public()
+        .filter(name__icontains=typed.strip())
+        .order_by("-is_promoted", "name")[:MAX_CHOICES]
+    )
+    return {
+        "type": AUTOCOMPLETE_RESULT,
+        "data": {
+            "choices": [{"name": event.name, "value": event.slug} for event in events]
+        },
+    }

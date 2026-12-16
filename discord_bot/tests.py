@@ -200,3 +200,40 @@ class CommandTests(TestCase):
         self.assertEqual(
             site_url("https://cdn.example/x.png"), "https://cdn.example/x.png"
         )
+
+
+@override_settings(DISCORD_PUBLIC_KEY=PUBLIC_KEY)
+class AutocompleteTests(TestCase):
+    def setUp(self):
+        Event.objects.create(name="Club Night", is_published=True)
+        Event.objects.create(name="Club Night")  # its draft
+        Event.objects.create(name="Old Night", is_archived=True, archived_at=NOW)
+
+    def choices(self, typed):
+        response = post_interaction(
+            self.client,
+            {
+                "type": 4,
+                "channel_id": "1",
+                "data": {
+                    "name": "event",
+                    "options": [
+                        {"name": "name", "type": 3, "value": typed, "focused": True}
+                    ],
+                },
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["type"], 8)
+        return body["data"]["choices"]
+
+    def test_matches_published_by_substring(self):
+        self.assertEqual(
+            self.choices("night"), [{"name": "Club Night", "value": "club-night"}]
+        )
+
+    def test_empty_input_lists_published(self):
+        for i in range(30):
+            Event.objects.create(name=f"Event {i:02}", is_published=True)
+        self.assertEqual(len(self.choices("")), 25)
