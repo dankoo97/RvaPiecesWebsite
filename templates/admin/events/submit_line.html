@@ -28,6 +28,7 @@
     {% if show_archive %}
         <input type="submit" value="{% translate "Archive" %}" name="_archive">
     {% endif %}
+    {% if show_test_discord %}<input type="submit" value="Send test Discord message" name="_test_discord">{% endif %}
     {% if show_close %}
         {% url opts|admin_urlname:"changelist" as changelist_url %}
         <a role="button"

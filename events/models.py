@@ -195,6 +195,14 @@ class Event(models.Model):
 
         return published
 
+    def send_discord_test_message(self):
+        """Post a short message to the event's channel so an organizer can see the bot reaches it."""
+        post_to_channel(
+            self.discord_channel_id,
+            content=f"✅ Test from rvapieces.org: games shared for {self.name} "
+            "will be posted here.",
+        )
+
     def archive(self):
         self.is_archived = True
         self.is_published = False

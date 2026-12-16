@@ -3,7 +3,9 @@ import logging
 from django.contrib import admin, messages
 from django.shortcuts import redirect
 
+from discord_bot.client import DiscordPostError
 from events.admin_forms import EventAdminForm
+from helpers.external_writes import ExternalWritesDisabled
 from events.models import Event, Announcement, LichessStudy
 
 logger = logging.getLogger(__name__)
@@ -103,6 +105,8 @@ class EventAdmin(admin.ModelAdmin):
         if obj and obj.is_published:
             extra_context["show_archive"] = True
 
+        extra_context["show_test_discord"] = bool(obj and obj.discord_channel_id)
+
         if obj and obj.is_archived:
             extra_context["show_save"] = False
             extra_context["show_save_and_continue"] = False
@@ -122,6 +126,18 @@ class EventAdmin(admin.ModelAdmin):
                 return redirect(request.path)
             self.message_user(request, f"Published {obj}")
             return redirect(published_event.get_absolute_url())
+        if "_test_discord" in request.POST:
+            try:
+                obj.send_discord_test_message()
+            except ExternalWritesDisabled as e:
+                self.message_user(request, str(e), messages.WARNING)
+            except DiscordPostError as e:
+                self.message_user(request, str(e), messages.ERROR)
+            else:
+                self.message_user(
+                    request, "Test message sent. Check the event's Discord channel."
+                )
+            return redirect(request.path)
         if "_archive" in request.POST:
             obj.archive()
             self.message_user(request, f"Archived {obj}")

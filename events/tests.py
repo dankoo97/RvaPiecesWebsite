@@ -1399,3 +1399,67 @@ class ChannelLinkTests(TestCase):
         )
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.cleaned_data["discord_channel_id"], "222")
+
+
+@override_settings(EXTERNAL_WRITES_ENABLED=True)
+class DiscordTestMessageTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_superuser("boss", password="pw")
+        self.client.force_login(self.user)
+        self.event = Event.objects.create(
+            name="Club Night",
+            short_description="x",
+            long_description="x",
+            discord_channel_id="222",
+        )
+        self.url = reverse("admin:events_event_change", args=[self.event.pk])
+
+    def press_test_button(self):
+        return self.client.post(
+            self.url,
+            {
+                "name": "Club Night",
+                "short_description": "x",
+                "long_description": "x",
+                "discord_channel_id": "222",
+                "chessnut_events": '{"events": []}',
+                "chessnut_handler": '{"enabled": false}',
+                "_test_discord": "1",
+            },
+            follow=True,
+        )
+
+    def messages(self, response):
+        return [str(m) for m in response.context["messages"]]
+
+    def test_success(self):
+        with patch("events.models.post_to_channel") as post:
+            response = self.press_test_button()
+        post.assert_called_once()
+        self.assertEqual(post.call_args.args, ("222",))
+        self.assertEqual(response.redirect_chain[-1][0], self.url)
+        self.assertTrue(any("Test message sent" in m for m in self.messages(response)))
+
+    def test_discord_refuses(self):
+        from discord_bot.client import DiscordPostError
+
+        with patch(
+            "events.models.post_to_channel",
+            side_effect=DiscordPostError("The bot doesn't have permission here."),
+        ):
+            response = self.press_test_button()
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("The bot doesn't have permission here.", self.messages(response))
+
+    @override_settings(EXTERNAL_WRITES_ENABLED=False)
+    def test_external_writes_off(self):
+        with patch("discord_bot.client.requests.post") as post:
+            response = self.press_test_button()
+        post.assert_not_called()
+        self.assertTrue(any("turned off" in m for m in self.messages(response)))
+
+    def test_button_only_with_a_channel(self):
+        self.assertContains(self.client.get(self.url), 'name="_test_discord"')
+        self.event.discord_channel_id = ""
+        self.event.save()
+        self.assertNotContains(self.client.get(self.url), 'name="_test_discord"')
