@@ -1347,3 +1347,55 @@ class ShareToDiscordTests(TestCase):
         self.assertEqual(embed["url"], f"{study.study_url}/c1")
         self.assertTrue(embed["image"]["url"].endswith("/c1.gif"))
         self.assertEqual(embed["title"], "A vs B")
+
+
+class ChannelLinkTests(TestCase):
+    def test_channel_link_becomes_id(self):
+        from .admin_forms import parse_channel_id
+
+        self.assertEqual(
+            parse_channel_id("https://discord.com/channels/111/222"), "222"
+        )
+
+    def test_message_link_gives_channel(self):
+        from .admin_forms import parse_channel_id
+
+        self.assertEqual(
+            parse_channel_id("https://discord.com/channels/111/222/333"), "222"
+        )
+
+    def test_bare_id_and_whitespace(self):
+        from .admin_forms import parse_channel_id
+
+        self.assertEqual(parse_channel_id("  222 "), "222")
+
+    def test_blank_is_none(self):
+        from .admin_forms import parse_channel_id
+
+        self.assertIsNone(parse_channel_id(""))
+        self.assertIsNone(parse_channel_id(None))
+
+    def test_bad_value_explains(self):
+        from django.core.exceptions import ValidationError
+
+        from .admin_forms import parse_channel_id
+
+        with self.assertRaisesMessage(ValidationError, "Copy Link"):
+            parse_channel_id("#general")
+
+    def test_admin_form_stores_channel_id(self):
+        from .admin_forms import EventAdminForm
+
+        form = EventAdminForm(
+            data={
+                "name": "Club Night",
+                "slug": "club-night",
+                "short_description": "x",
+                "long_description": "x",
+                "discord_channel_id": " https://discord.com/channels/111/222 ",
+                "chessnut_events": '{"events": []}',
+                "chessnut_handler": "{}",
+            }
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data["discord_channel_id"], "222")

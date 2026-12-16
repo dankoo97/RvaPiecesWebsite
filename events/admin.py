@@ -3,6 +3,7 @@ import logging
 from django.contrib import admin, messages
 from django.shortcuts import redirect
 
+from events.admin_forms import EventAdminForm
 from events.models import Event, Announcement, LichessStudy
 
 logger = logging.getLogger(__name__)
@@ -18,6 +19,7 @@ class EventAdmin(admin.ModelAdmin):
         "published_at",
         "archived_at",
     ]
+    form = EventAdminForm
     list_filter = ("is_published", "is_archived")
     actions = ["publish_draft", "archive_event"]
 
