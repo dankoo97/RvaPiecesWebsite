@@ -139,3 +139,5 @@ Nothing has to stay running besides the site itself.
   ```
   DISCORD_APPLICATION_ID=... DISCORD_BOT_TOKEN=... uv run python manage.py register_discord_commands
   ```
+- **Avatar:** the bot's icon is `static/images/discord-bot-icon.png` (the site's knight, white on
+  purple, 1024x1024). Upload it under *General Information > App Icon* in the Developer Portal.
