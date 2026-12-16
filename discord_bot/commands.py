@@ -6,15 +6,25 @@ https://discord.com/developers/docs/interactions/receiving-and-responding
 
 import datetime
 
-from django.conf import settings
+from django.urls import reverse
 from django.utils import timezone
 
-from events.calendar_feed import event_occurrences
-from events.models import Event
+from events.models import Announcement, Event
+from events.upcoming import (
+    WINDOW_DAYS,
+    describe,
+    describe_featured,
+    featured,
+    format_day,
+    format_time,
+    next_meeting,
+    upcoming,
+)
+from helpers.urls import absolute_url as site_url
 
 # Registered with Discord by `manage.py register_discord_commands`. Rerun it after changing these.
 COMMANDS = [
-    {"name": "schedule", "type": 1, "description": "Link to the RVA Pieces schedule"},
+    {"name": "schedule", "type": 1, "description": "What's coming up at RVA Pieces"},
     {
         "name": "event",
         "type": 1,
@@ -36,36 +46,23 @@ CHANNEL_MESSAGE = 4
 AUTOCOMPLETE_RESULT = 8
 EPHEMERAL = 64  # only the person who ran the command sees the reply
 MAX_CHOICES = 25  # Discord's limit for autocomplete suggestions
+MAX_DESCRIPTION = 4096  # Discord's limit for an embed description
+TRIMMED = "…and more on the full schedule"
 
 NOT_FOUND = "I couldn't find that event. Try /schedule to see everything coming up."
 WHICH_EVENT = (
     "Which event? Start typing a name, or use /schedule to see everything coming up."
 )
 UNKNOWN_COMMAND = "I don't know that command."
+NOTHING_SCHEDULED = f"Nothing scheduled in the next {WINDOW_DAYS} days."
 SOMETHING_WENT_WRONG = "Something went wrong on my end. Try /schedule in the meantime."
 
-# How far ahead to look for an event's next meeting
-NEXT_MEETING_WINDOW = datetime.timedelta(days=180)
 EMBED_COLOR = 0x1F4E79
 
 
-def site_url(path_or_url: str) -> str:
-    """An absolute link to `path_or_url` on this deployment; absolute URLs pass through."""
-    if path_or_url.startswith(("http://", "https://")):
-        return path_or_url
-    return settings.SITE_URL + path_or_url
-
-
-def next_meeting(event: Event) -> datetime.datetime | None:
-    """When `event` next meets (local time), skipping closed holidays, or None."""
-    now = timezone.now()
-    occurrences = event_occurrences(event, now, now + NEXT_MEETING_WINDOW)
-    return occurrences[0][0] if occurrences else None
-
-
 def _format_meeting(when: datetime.datetime) -> str:
-    # e.g. "Tue Nov 24, 6:00 PM", built by hand because %-I isn't portable
-    return f"{when:%a %b} {when.day}, {when.hour % 12 or 12}:{when:%M %p}"
+    # e.g. "Tue Nov 24, 6:00 PM"
+    return f"{format_day(when)}, {format_time(when)}"
 
 
 def event_embed(event: Event) -> dict:
@@ -128,16 +125,55 @@ def _channel_event(channel_id: str | None) -> Event | None:
     )
 
 
+def schedule_embed() -> dict:
+    """A card with announcements, the coming week, featured events and a schedule link."""
+    schedule_link = site_url(reverse("schedule"))
+
+    def event_link(event: Event) -> str:
+        return site_url(event.get_absolute_url())
+
+    week = upcoming()
+    parts = []
+    announcements = Announcement.objects.filter(expires__gt=timezone.now())
+    if announcements:
+        parts.append("\n".join(f"📣 {a.content}" for a in announcements))
+    parts.append(
+        "\n".join(describe(item, link=event_link) for item in week) or NOTHING_SCHEDULED
+    )
+    if featured_items := featured(exclude=[item.event for item in week if item.event]):
+        parts.append(
+            "\n".join(
+                ["**Featured**"]
+                + [describe_featured(item, link=event_link) for item in featured_items]
+            )
+        )
+    return {
+        "title": "Coming up at RVA Pieces",
+        "url": schedule_link,
+        "description": _fit_description(
+            "\n\n".join(parts), f"[Full schedule]({schedule_link})"
+        ),
+        "color": EMBED_COLOR,
+    }
+
+
+def _fit_description(body: str, footer: str) -> str:
+    """`body` then `footer`, cutting whole lines from the end of `body` to stay within
+    Discord's description limit (over it, Discord fails the whole reply)."""
+    full = f"{body}\n\n{footer}"
+    if len(full) <= MAX_DESCRIPTION:
+        return full
+    cut_off = f"\n{TRIMMED}\n\n{footer}"
+    kept = body[: MAX_DESCRIPTION - len(cut_off)]
+    kept = kept[: kept.rfind("\n")] if "\n" in kept else kept
+    return kept.rstrip() + cut_off
+
+
 def handle_command(interaction: dict) -> dict:
     """The reply to a slash command."""
     command = interaction.get("data", {}).get("name")
     if command == "schedule":
-        return {
-            "type": CHANNEL_MESSAGE,
-            "data": {
-                "content": f"Here's the schedule: {site_url('/events/schedule/')}"
-            },
-        }
+        return {"type": CHANNEL_MESSAGE, "data": {"embeds": [schedule_embed()]}}
     if command == "event":
         if name := (_options(interaction).get("name") or "").strip():
             event = _find_event(name)

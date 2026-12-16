@@ -2,6 +2,17 @@
 {% load social_media_tags %}
 {% load static %}
 {% load bootstrap_icons %}
+{% block meta %}
+    {# Link preview: shown when the schedule link is pasted into Discord, texts, etc. #}
+    <title>RVA Pieces schedule</title>
+    <meta name="description" content="{{ preview_description }}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="RVA Pieces">
+    <meta property="og:title" content="RVA Pieces schedule">
+    <meta property="og:description" content="{{ preview_description }}">
+    <meta property="og:url" content="{{ preview_url }}">
+    <meta property="og:image" content="{{ preview_image }}">
+{% endblock meta %}
 {% block content %}
     <link rel="stylesheet" href="{% static 'styles/schedule.css' %}">
     <link rel="stylesheet" href="{% static 'styles/event-details.css' %}">
