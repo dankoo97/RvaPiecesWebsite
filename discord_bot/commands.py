@@ -42,6 +42,7 @@ WHICH_EVENT = (
     "Which event? Start typing a name, or use /schedule to see everything coming up."
 )
 UNKNOWN_COMMAND = "I don't know that command."
+SOMETHING_WENT_WRONG = "Something went wrong on my end. Try /schedule in the meantime."
 
 # How far ahead to look for an event's next meeting
 NEXT_MEETING_WINDOW = datetime.timedelta(days=180)
@@ -104,7 +105,8 @@ def _options(interaction: dict) -> dict:
     }
 
 
-def _private(content: str) -> dict:
+def private_reply(content: str) -> dict:
+    """A reply only the person who ran the command sees."""
     return {"type": CHANNEL_MESSAGE, "data": {"content": content, "flags": EPHEMERAL}}
 
 
@@ -140,13 +142,13 @@ def handle_command(interaction: dict) -> dict:
         if name := (_options(interaction).get("name") or "").strip():
             event = _find_event(name)
             if event is None:
-                return _private(NOT_FOUND)
+                return private_reply(NOT_FOUND)
         else:
             event = _channel_event(interaction.get("channel_id"))
             if event is None:
-                return _private(WHICH_EVENT)
+                return private_reply(WHICH_EVENT)
         return {"type": CHANNEL_MESSAGE, "data": {"embeds": [event_embed(event)]}}
-    return _private(UNKNOWN_COMMAND)
+    return private_reply(UNKNOWN_COMMAND)
 
 
 def handle_autocomplete(interaction: dict) -> dict:

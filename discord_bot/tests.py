@@ -8,7 +8,13 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from nacl.signing import SigningKey
 
-from discord_bot.commands import COMMANDS, NOT_FOUND, WHICH_EVENT, site_url
+from discord_bot.commands import (
+    COMMANDS,
+    NOT_FOUND,
+    SOMETHING_WENT_WRONG,
+    WHICH_EVENT,
+    site_url,
+)
 from events.models import Event
 
 SIGNING_KEY = SigningKey.generate()
@@ -197,6 +203,14 @@ class CommandTests(TestCase):
         self.event.save()
         embed = self.command("event", name="club-night")["embeds"][0]
         self.assertTrue(embed["thumbnail"]["url"].startswith("https://example.org/"))
+
+    def test_unexpected_error_gets_a_private_reply(self):
+        with (
+            patch("discord_bot.commands.event_embed", side_effect=RuntimeError),
+            self.assertLogs("discord_bot.views", level="ERROR"),
+        ):
+            data = self.command("event", name="club-night")
+        self.assert_private_reply(data, SOMETHING_WENT_WRONG)
 
     def test_site_url_keeps_absolute_urls(self):
         self.assertEqual(
