@@ -6,6 +6,6 @@ env:
   # Public key of the production Discord application (Developer Portal > General Information).
   # Not a secret. Empty turns the bot off: every interaction is rejected.
   DISCORD_PUBLIC_KEY: "710476e61fbdcdb519f531265532a3d4d5edd5fd3755db6019244828310d0b28"
-# Merged with common.yaml's secrets. Dev doesn't need the bot token: external writes are off there.
+# Merged with common.yaml's secrets. Dev uses the test application's token (dev.yaml).
 secrets:
   DISCORD_BOT_TOKEN: "DISCORD_BOT_TOKEN:latest"
