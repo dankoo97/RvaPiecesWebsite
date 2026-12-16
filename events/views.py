@@ -13,6 +13,7 @@ from berserk.exceptions import ApiError, BerserkError
 from django.contrib import messages
 from django.http import HttpResponseForbidden, HttpResponse, JsonResponse
 from django.shortcuts import render, redirect
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import patch_cache_control
@@ -25,7 +26,16 @@ from events.calendar_feed import CALENDAR_NAME, build_calendar
 from events.holidays import HOLIDAY_ICONS, closed_holiday
 from events.forms import LichessStudyForm, LichessStudyGameSubmissionForm, ChessnutForm
 from events.models import Event, Announcement, LichessStudy
+from events.upcoming import (
+    describe,
+    featured,
+    format_day,
+    format_meeting,
+    next_meeting,
+    upcoming,
+)
 from helpers.external_writes import ExternalWritesDisabled
+from helpers.urls import absolute_url
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +162,7 @@ class EventView(generic.DetailView):
         self.object.sync_magic_chessnut_events()
         context["magic_handler_config"] = self.object.chessnut_handler
         context["open_chessnut_event_ids"] = self.chessnut_event_ids_to_open(today)
+        context.update(event_preview(self.object))
 
         return context
 
@@ -386,6 +397,52 @@ def calendar_feed(request):
     return response
 
 
+def event_preview_description(event):
+    """The event's short description, then its next meeting and/or location."""
+    when = next_meeting(event)
+    details = [f"Next: {format_meeting(when)}"] if when else []
+    if event.location:
+        details.append(event.location)
+    lines = [event.short_description]
+    if details:
+        lines.append(" · ".join(details))
+    return "\n".join(lines)
+
+
+def event_preview(event):
+    """Link-preview values for an event page: its image (large), else icon, else the logo."""
+    if event.image:
+        image, large = event.image.url, True
+    elif event.icon:
+        image, large = event.icon.url, False
+    else:
+        image, large = static("images/rvapieces-logo-transparent.png"), False
+    return {
+        "preview_description": event_preview_description(event),
+        "preview_url": absolute_url(event.get_absolute_url()),
+        "preview_image": absolute_url(image),
+        "preview_large": large,
+    }
+
+
+def schedule_preview_description():
+    """The coming week as plain text for the schedule's link preview, then featured events."""
+    week = upcoming()
+    lines = [describe(item) for item in week] or [
+        "Nothing scheduled in the next 7 days."
+    ]
+    featured_items = featured(exclude=[item.event for item in week if item.event])
+    if featured_items:
+        names = [
+            f"{item.event.name} ({format_day(item.next)})"
+            if item.next
+            else item.event.name
+            for item in featured_items
+        ]
+        lines.append("Featured: " + ", ".join(names))
+    return "\n".join(lines)
+
+
 def schedule(request):
     current_tz = timezone.get_current_timezone()
     curr_datetime = timezone.localtime(timezone.now(), current_tz)
@@ -456,6 +513,9 @@ def schedule(request):
         else None,
         "weekdays": [*calendar.day_abbr[-1:], *calendar.day_abbr[:-1]],
         "announcements": Announcement.objects.filter(expires__gt=curr_datetime),
+        "preview_description": schedule_preview_description(),
+        "preview_url": absolute_url(reverse("schedule")),
+        "preview_image": absolute_url(static("images/rvapieces-logo-transparent.png")),
     }
     response = render(request, "events/schedule.html", context)
     # Cached pages expire at midnight; drop this one sooner if an announcement expires first.

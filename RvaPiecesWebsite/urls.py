@@ -43,6 +43,7 @@ urlpatterns = (
         path("about/", include("about.urls")),
         path("events/", include("events.urls")),
         path("coaching/", include("coaching.urls")),
+        path("discord/", include("discord_bot.urls")),
         # Redirects based on old site paths
         path(
             "contact/", lambda request: redirect("/about/contact-us/", permanent=True)

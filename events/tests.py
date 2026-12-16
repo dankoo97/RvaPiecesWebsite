@@ -1,4 +1,5 @@
 import datetime
+import re
 from unittest.mock import Mock, patch
 
 import requests
@@ -978,3 +979,350 @@ class UploadGameErrorTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertContains(response, "couldn", status_code=400)
+
+
+def weekly_calendar(name, start, end, weekdays):
+    """A CalendarEntry repeating weekly on `weekdays` (e.g. ["TU", "TH"]) from `start`."""
+    from recurring.models import CalendarEntry
+
+    calendar_entry = CalendarEntry(name=name)
+    calendar_entry.from_dict(
+        {
+            "events": [
+                {
+                    "start_time": start,
+                    "end_time": end,
+                    "is_full_day": False,
+                    "recurrence_rule": {
+                        "frequency": "WEEKLY",
+                        "interval": 1,
+                        "byweekday": weekdays,
+                    },
+                }
+            ]
+        }
+    )
+    return calendar_entry
+
+
+def one_off_calendar(name, start, end):
+    """A CalendarEntry with a single meeting."""
+    from recurring.models import CalendarEntry
+
+    calendar_entry = CalendarEntry(name=name)
+    calendar_entry.from_dict(
+        {"events": [{"start_time": start, "end_time": end, "is_full_day": False}]}
+    )
+    return calendar_entry
+
+
+def utc(*args):
+    return datetime.datetime(*args, tzinfo=datetime.UTC)
+
+
+class UpcomingTests(TestCase):
+    """The coming week's meetings, shared by the /schedule card and the schedule preview."""
+
+    def setUp(self):
+        # Tuesdays and Thursdays, 6-9pm Eastern; Thu Nov 26 2026 is Thanksgiving
+        self.club_night = Event.objects.create(
+            name="Club Night",
+            is_published=True,
+            calendar=weekly_calendar(
+                "Tue/Thu",
+                "2026-11-03T23:00:00+00:00",
+                "2026-11-04T02:00:00+00:00",
+                ["TU", "TH"],
+            ),
+        )
+        self.freeze(utc(2026, 11, 20, 12))  # a Friday
+
+    def freeze(self, now):
+        patcher = patch("django.utils.timezone.now", return_value=now)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def lines(self):
+        from .upcoming import describe, upcoming
+
+        return [describe(item) for item in upcoming()]
+
+    def promote_club_night(self):
+        self.club_night.is_promoted = True
+        self.club_night.save()
+
+    def add_winter_open(self):
+        return Event.objects.create(
+            name="Winter Open",
+            is_published=True,
+            is_promoted=True,
+            calendar=one_off_calendar(
+                "Winter Open", "2027-01-16T15:00:00+00:00", "2027-01-16T22:00:00+00:00"
+            ),
+        )
+
+    def test_next_seven_days_with_closure(self):
+        self.assertEqual(
+            self.lines(),
+            [
+                "Tue Nov 24 · 6:00 PM · Club Night",
+                "Thu Nov 26 · No event (Thanksgiving)",
+            ],
+        )
+
+    def test_link_formatting(self):
+        from .upcoming import describe, upcoming
+
+        self.assertEqual(
+            describe(upcoming()[0], link=lambda event: "https://x/e"),
+            "Tue Nov 24 · 6:00 PM · [Club Night](https://x/e)",
+        )
+
+    def test_drafts_and_events_without_calendar_skipped(self):
+        Event.objects.create(name="Club Night", calendar=self.club_night.calendar)
+        Event.objects.create(name="Simul", is_published=True)
+        self.assertEqual(
+            self.lines(),
+            [
+                "Tue Nov 24 · 6:00 PM · Club Night",
+                "Thu Nov 26 · No event (Thanksgiving)",
+            ],
+        )
+
+    def test_same_day_ordered_by_time(self):
+        Event.objects.create(
+            name="Morning Puzzles",
+            is_published=True,
+            calendar=one_off_calendar(
+                "Puzzles", "2026-11-24T15:00:00+00:00", "2026-11-24T16:00:00+00:00"
+            ),
+        )
+        self.assertEqual(
+            self.lines()[:2],
+            [
+                "Tue Nov 24 · 10:00 AM · Morning Puzzles",
+                "Tue Nov 24 · 6:00 PM · Club Night",
+            ],
+        )
+
+    def test_window_includes_earlier_today(self):
+        self.freeze(utc(2026, 11, 24, 23, 30))  # Tue 6:30pm Eastern
+        self.assertEqual(self.lines()[0], "Tue Nov 24 · 6:00 PM · Club Night")
+
+    def test_window_ends_after_seven_days(self):
+        self.freeze(utc(2026, 11, 17, 12))  # Tue
+        self.assertEqual(
+            self.lines(),
+            ["Tue Nov 17 · 6:00 PM · Club Night", "Thu Nov 19 · 6:00 PM · Club Night"],
+        )
+
+    def test_empty(self):
+        from .upcoming import upcoming
+
+        Event.objects.all().delete()
+        self.freeze(utc(2026, 6, 1, 12))
+        self.assertEqual(upcoming(), [])
+
+    def test_promoted_in_week_is_starred(self):
+        self.promote_club_night()
+        self.assertEqual(self.lines()[0], "Tue Nov 24 · 6:00 PM · ⭐ Club Night")
+
+    def test_featured_outside_week(self):
+        from .upcoming import describe_featured, featured
+
+        self.add_winter_open()
+        Event.objects.create(name="Simul", is_published=True, is_promoted=True)
+        self.assertEqual(
+            [describe_featured(item) for item in featured()],
+            ["⭐ Winter Open · next Sat Jan 16", "⭐ Simul"],
+        )
+
+    def test_featured_link_formatting(self):
+        from .upcoming import describe_featured, featured
+
+        self.add_winter_open()
+        self.assertEqual(
+            describe_featured(featured()[0], link=lambda event: "https://x/w"),
+            "⭐ [Winter Open](https://x/w) · next Sat Jan 16",
+        )
+
+    def test_featured_excludes_events_in_week_and_drafts(self):
+        from .upcoming import featured, upcoming
+
+        self.promote_club_night()
+        Event.objects.create(name="Draft Open", is_promoted=True)
+        in_week = [item.event for item in upcoming() if item.event]
+        self.assertEqual(featured(exclude=in_week), [])
+
+
+@override_settings(SITE_URL="https://example.org")
+class SchedulePreviewTests(TestCase):
+    """The schedule page's link preview (Open Graph tags) lists the coming week."""
+
+    def setUp(self):
+        self.club_night = Event.objects.create(
+            name="Club Night",
+            is_published=True,
+            calendar=weekly_calendar(
+                "Tue/Thu",
+                "2026-11-03T23:00:00+00:00",
+                "2026-11-04T02:00:00+00:00",
+                ["TU", "TH"],
+            ),
+        )
+        patcher = patch("django.utils.timezone.now", return_value=utc(2026, 11, 20, 12))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def get(self, url):
+        cache.clear()  # pages are cached until midnight
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        return response.content.decode()
+
+    def test_schedule_has_preview_tags(self):
+        html = self.get(reverse("schedule"))
+        self.assertIn('<meta property="og:title" content="RVA Pieces schedule">', html)
+        self.assertIn(
+            '<meta property="og:url" content="https://example.org/events/schedule/">',
+            html,
+        )
+        self.assertIn("Tue Nov 24 · 6:00 PM · Club Night", html)
+        self.assertIn("Thu Nov 26 · No event (Thanksgiving)", html)
+        self.assertIn('<meta property="og:image" content="https://example.org/', html)
+        self.assertIn("<title>RVA Pieces schedule</title>", html)
+
+    def test_featured_line(self):
+        Event.objects.create(
+            name="Winter Open",
+            is_published=True,
+            is_promoted=True,
+            calendar=one_off_calendar(
+                "Winter Open", "2027-01-16T15:00:00+00:00", "2027-01-16T22:00:00+00:00"
+            ),
+        )
+        Event.objects.create(name="Simul", is_published=True, is_promoted=True)
+        self.assertIn(
+            "Featured: Winter Open (Sat Jan 16), Simul", self.get(reverse("schedule"))
+        )
+
+    def test_names_are_escaped(self):
+        self.club_night.name = 'Knights & "Rooks"'
+        self.club_night.save()
+        html = self.get(reverse("schedule"))
+        # The whole description must stay inside the attribute's quotes
+        match = re.search(r'<meta property="og:description" content="([^"]*)">', html)
+        self.assertIsNotNone(match, "no og:description tag")
+        self.assertIn("Knights &amp; &quot;Rooks&quot;", match.group(1))
+
+    def test_other_pages_unchanged(self):
+        html = self.get("/")
+        self.assertIn("<title>RVA Pieces</title>", html)
+        self.assertNotIn("og:title", html)
+
+
+@override_settings(SITE_URL="https://example.org")
+class EventPreviewTests(TestCase):
+    """A pasted event link previews as that event, not the generic site card."""
+
+    def setUp(self):
+        self.event = Event.objects.create(
+            name="Club Night",
+            short_description="Casual chess every week",
+            location="Hardywood",
+            is_published=True,
+            calendar=weekly_calendar(
+                "Tue/Thu",
+                "2026-11-03T23:00:00+00:00",
+                "2026-11-04T02:00:00+00:00",
+                ["TU", "TH"],
+            ),
+            tournament_event_link="https://www.example.com/tournament-event",
+        )
+        patcher = patch("django.utils.timezone.now", return_value=utc(2026, 11, 20, 12))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def page(self, event=None):
+        cache.clear()  # pages are cached until midnight
+        response = self.client.get((event or self.event).get_absolute_url())
+        self.assertEqual(response.status_code, 200)
+        return response.content.decode()
+
+    @staticmethod
+    def tag(html, attribute, name):
+        match = re.search(rf'<meta {attribute}="{name}"\s+content="([^"]*)">', html)
+        if match is None:
+            raise AssertionError(f"no {name} tag")
+        return match.group(1)
+
+    def bare_event(self, **fields):
+        return Event.objects.create(
+            name="Simul",
+            short_description="One against many",
+            is_published=True,
+            tournament_event_link="https://www.example.com/tournament-event",
+            **fields,
+        )
+
+    def test_event_preview_tags(self):
+        html = self.page()
+        self.assertIn("<title>Club Night · RVA Pieces</title>", html)
+        self.assertEqual(self.tag(html, "property", "og:title"), "Club Night")
+        self.assertEqual(
+            self.tag(html, "property", "og:url"),
+            "https://example.org/events/event/club-night/",
+        )
+        self.assertEqual(
+            self.tag(html, "property", "og:description"),
+            "Casual chess every week\nNext: Tue Nov 24, 6:00 PM · Hardywood",
+        )
+
+    def test_image_is_large(self):
+        self.event.image.name = "media/images/events/big.png"
+        self.event.save()
+        html = self.page()
+        image = self.tag(html, "property", "og:image")
+        self.assertTrue(image.startswith("https://example.org/"), image)
+        self.assertTrue(image.endswith("big.png"), image)
+        self.assertEqual(self.tag(html, "name", "twitter:card"), "summary_large_image")
+
+    def test_icon_is_thumbnail(self):
+        self.event.icon.name = "media/images/events/icon.png"
+        self.event.save()
+        html = self.page()
+        self.assertTrue(self.tag(html, "property", "og:image").endswith("icon.png"))
+        self.assertEqual(self.tag(html, "name", "twitter:card"), "summary")
+
+    def test_bare_event(self):
+        html = self.page(self.bare_event())
+        self.assertEqual(
+            self.tag(html, "property", "og:description"), "One against many"
+        )
+        self.assertIn(
+            "rvapieces-logo-transparent.png", self.tag(html, "property", "og:image")
+        )
+        self.assertEqual(self.tag(html, "name", "twitter:card"), "summary")
+
+    def test_location_without_date(self):
+        html = self.page(self.bare_event(location="Hardywood"))
+        self.assertEqual(
+            self.tag(html, "property", "og:description"),
+            "One against many\nHardywood",
+        )
+
+    def test_names_escaped(self):
+        self.event.name = 'Knights & "Rooks"'
+        self.event.save()
+        html = self.page()
+        self.assertEqual(
+            self.tag(html, "property", "og:title"), "Knights &amp; &quot;Rooks&quot;"
+        )
+
+    def test_draft_has_no_preview(self):
+        draft = Event.objects.create(
+            name="Secret Night",
+            tournament_event_link="https://www.example.com/tournament-event",
+        )
+        cache.clear()
+        self.assertEqual(self.client.get(draft.get_absolute_url()).status_code, 404)

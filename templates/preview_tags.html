@@ -1,0 +1,12 @@
+{# Link-preview tags (Open Graph), shown when a page's link is pasted into Discord, texts, etc. #}
+{# Use inside {% block meta %}: {% include "preview_tags.html" with title=… description=… url=… image=… large=… %} #}
+{# large: show `image` as a big picture rather than a thumbnail #}
+<meta name="description" content="{{ description }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RVA Pieces">
+<meta property="og:title" content="{{ title }}">
+<meta property="og:description" content="{{ description }}">
+<meta property="og:url" content="{{ url }}">
+<meta property="og:image" content="{{ image }}">
+<meta name="twitter:card"
+      content="{% if large %}summary_large_image{% else %}summary{% endif %}">
