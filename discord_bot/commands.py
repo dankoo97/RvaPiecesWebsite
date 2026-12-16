@@ -4,8 +4,6 @@ Each handler takes the interaction payload Discord sent and returns the JSON bod
 https://discord.com/developers/docs/interactions/receiving-and-responding
 """
 
-import datetime
-
 from django.urls import reverse
 from django.utils import timezone
 
@@ -15,8 +13,7 @@ from events.upcoming import (
     describe,
     describe_featured,
     featured,
-    format_day,
-    format_time,
+    format_meeting,
     next_meeting,
     upcoming,
 )
@@ -60,16 +57,11 @@ SOMETHING_WENT_WRONG = "Something went wrong on my end. Try /schedule in the mea
 EMBED_COLOR = 0x1F4E79
 
 
-def _format_meeting(when: datetime.datetime) -> str:
-    # e.g. "Tue Nov 24, 6:00 PM"
-    return f"{format_day(when)}, {format_time(when)}"
-
-
 def event_embed(event: Event) -> dict:
     """A Discord embed (card) describing `event` with a link to its page."""
     fields = []
     if when := next_meeting(event):
-        fields.append({"name": "Next", "value": _format_meeting(when), "inline": True})
+        fields.append({"name": "Next", "value": format_meeting(when), "inline": True})
     if event.location:
         fields.append({"name": "Location", "value": event.location, "inline": True})
     links = [

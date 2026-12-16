@@ -26,7 +26,14 @@ from events.calendar_feed import CALENDAR_NAME, build_calendar
 from events.holidays import HOLIDAY_ICONS, closed_holiday
 from events.forms import LichessStudyForm, LichessStudyGameSubmissionForm, ChessnutForm
 from events.models import Event, Announcement, LichessStudy
-from events.upcoming import describe, featured, format_day, upcoming
+from events.upcoming import (
+    describe,
+    featured,
+    format_day,
+    format_meeting,
+    next_meeting,
+    upcoming,
+)
 from helpers.external_writes import ExternalWritesDisabled
 from helpers.urls import absolute_url
 
@@ -155,6 +162,7 @@ class EventView(generic.DetailView):
         self.object.sync_magic_chessnut_events()
         context["magic_handler_config"] = self.object.chessnut_handler
         context["open_chessnut_event_ids"] = self.chessnut_event_ids_to_open(today)
+        context.update(event_preview(self.object))
 
         return context
 
@@ -387,6 +395,34 @@ def calendar_feed(request):
     )
     response["Content-Disposition"] = 'inline; filename="rvapieces.ics"'
     return response
+
+
+def event_preview_description(event):
+    """The event's short description, then its next meeting and/or location."""
+    when = next_meeting(event)
+    details = [f"Next: {format_meeting(when)}"] if when else []
+    if event.location:
+        details.append(event.location)
+    lines = [event.short_description]
+    if details:
+        lines.append(" · ".join(details))
+    return "\n".join(lines)
+
+
+def event_preview(event):
+    """Link-preview values for an event page: its image (large), else icon, else the logo."""
+    if event.image:
+        image, large = event.image.url, True
+    elif event.icon:
+        image, large = event.icon.url, False
+    else:
+        image, large = static("images/rvapieces-logo-transparent.png"), False
+    return {
+        "preview_description": event_preview_description(event),
+        "preview_url": absolute_url(event.get_absolute_url()),
+        "preview_image": absolute_url(image),
+        "preview_large": large,
+    }
 
 
 def schedule_preview_description():

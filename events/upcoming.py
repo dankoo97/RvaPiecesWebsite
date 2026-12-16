@@ -46,6 +46,11 @@ def format_time(when: datetime.datetime) -> str:
     return f"{when.hour % 12 or 12}:{when:%M %p}"
 
 
+def format_meeting(when: datetime.datetime) -> str:
+    """e.g. "Tue Nov 24, 6:00 PM" """
+    return f"{format_day(when)}, {format_time(when)}"
+
+
 def _local_midnight(day: datetime.date) -> datetime.datetime:
     return timezone.make_aware(datetime.datetime.combine(day, datetime.time()))
 

@@ -1,5 +1,9 @@
 {% extends "template.html" %}
 {% load static bootstrap_icons %}
+{% block meta %}
+    <title>{{ event.name }} · RVA Pieces</title>
+    {% include "preview_tags.html" with title=event.name description=preview_description url=preview_url image=preview_image large=preview_large %}
+{% endblock meta %}
 {% block content %}
     {% csrf_token %}
     {% if not event.is_published %}

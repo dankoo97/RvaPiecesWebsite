@@ -1219,3 +1219,110 @@ class SchedulePreviewTests(TestCase):
         html = self.get("/")
         self.assertIn("<title>RVA Pieces</title>", html)
         self.assertNotIn("og:title", html)
+
+
+@override_settings(SITE_URL="https://example.org")
+class EventPreviewTests(TestCase):
+    """A pasted event link previews as that event, not the generic site card."""
+
+    def setUp(self):
+        self.event = Event.objects.create(
+            name="Club Night",
+            short_description="Casual chess every week",
+            location="Hardywood",
+            is_published=True,
+            calendar=weekly_calendar(
+                "Tue/Thu",
+                "2026-11-03T23:00:00+00:00",
+                "2026-11-04T02:00:00+00:00",
+                ["TU", "TH"],
+            ),
+            tournament_event_link="https://www.example.com/tournament-event",
+        )
+        patcher = patch("django.utils.timezone.now", return_value=utc(2026, 11, 20, 12))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def page(self, event=None):
+        cache.clear()  # pages are cached until midnight
+        response = self.client.get((event or self.event).get_absolute_url())
+        self.assertEqual(response.status_code, 200)
+        return response.content.decode()
+
+    @staticmethod
+    def tag(html, attribute, name):
+        match = re.search(rf'<meta {attribute}="{name}"\s+content="([^"]*)">', html)
+        if match is None:
+            raise AssertionError(f"no {name} tag")
+        return match.group(1)
+
+    def bare_event(self, **fields):
+        return Event.objects.create(
+            name="Simul",
+            short_description="One against many",
+            is_published=True,
+            tournament_event_link="https://www.example.com/tournament-event",
+            **fields,
+        )
+
+    def test_event_preview_tags(self):
+        html = self.page()
+        self.assertIn("<title>Club Night · RVA Pieces</title>", html)
+        self.assertEqual(self.tag(html, "property", "og:title"), "Club Night")
+        self.assertEqual(
+            self.tag(html, "property", "og:url"),
+            "https://example.org/events/event/club-night/",
+        )
+        self.assertEqual(
+            self.tag(html, "property", "og:description"),
+            "Casual chess every week\nNext: Tue Nov 24, 6:00 PM · Hardywood",
+        )
+
+    def test_image_is_large(self):
+        self.event.image.name = "media/images/events/big.png"
+        self.event.save()
+        html = self.page()
+        image = self.tag(html, "property", "og:image")
+        self.assertTrue(image.startswith("https://example.org/"), image)
+        self.assertTrue(image.endswith("big.png"), image)
+        self.assertEqual(self.tag(html, "name", "twitter:card"), "summary_large_image")
+
+    def test_icon_is_thumbnail(self):
+        self.event.icon.name = "media/images/events/icon.png"
+        self.event.save()
+        html = self.page()
+        self.assertTrue(self.tag(html, "property", "og:image").endswith("icon.png"))
+        self.assertEqual(self.tag(html, "name", "twitter:card"), "summary")
+
+    def test_bare_event(self):
+        html = self.page(self.bare_event())
+        self.assertEqual(
+            self.tag(html, "property", "og:description"), "One against many"
+        )
+        self.assertIn(
+            "rvapieces-logo-transparent.png", self.tag(html, "property", "og:image")
+        )
+        self.assertEqual(self.tag(html, "name", "twitter:card"), "summary")
+
+    def test_location_without_date(self):
+        html = self.page(self.bare_event(location="Hardywood"))
+        self.assertEqual(
+            self.tag(html, "property", "og:description"),
+            "One against many\nHardywood",
+        )
+
+    def test_names_escaped(self):
+        self.event.name = 'Knights & "Rooks"'
+        self.event.save()
+        html = self.page()
+        self.assertEqual(
+            self.tag(html, "property", "og:title"), "Knights &amp; &quot;Rooks&quot;"
+        )
+
+    def test_draft_has_no_preview(self):
+        draft = Event.objects.create(
+            name="Secret Night",
+            tournament_event_link="https://www.example.com/tournament-event",
+        )
+        cache.clear()
+        self.assertEqual(self.client.get(draft.get_absolute_url()).status_code, 404)
